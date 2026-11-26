@@ -59,6 +59,32 @@ end
 purchasing = nil
 toretry = nil
 
+local purchaseFeedbackFrames = setmetatable({}, { __mode = "kv" })
+
+function AuctionatorShoppingResultsRowMixin:UpdatePurchaseFeedback()
+  local feedback = self.rowData and self.rowData.purchaseFeedback
+  local badge = self.PurchaseStatus
+  badge:SetShown(feedback ~= nil)
+  if feedback then
+    badge:SetFrameLevel(self:GetFrameLevel() + 5)
+    badge.Label:SetText(feedback.text)
+    badge.Label:SetTextColor(feedback.r, feedback.g, feedback.b)
+    badge:SetWidth(badge.Label:GetStringWidth() + 12)
+  end
+end
+
+local function SetPurchaseFeedback(flow, text, r, g, b)
+  local rowData = flow.rowData
+  if not rowData then
+    return
+  end
+  rowData.purchaseFeedback = text and { text = text, r = r or 1, g = g or 1, b = b or 1 } or nil
+  local row = purchaseFeedbackFrames[rowData]
+  if row and row.rowData == rowData then
+    row:UpdatePurchaseFeedback()
+  end
+end
+
 local function ResetRowAutoBuyFlags(rowData)
   if not rowData then
     return
@@ -74,26 +100,20 @@ end
 function ResetAutoBuyFlowState()
   if purchasing then
     C_AuctionHouse.CancelCommoditiesPurchase()
-    ResetRowAutoBuyFlags(purchasing.row and purchasing.row.rowData)
-    if purchasing.cell and purchasing.cell.text then
-      purchasing.cell.text:SetText((purchasing.row and purchasing.row.rowData and purchasing.row.rowData.available) or "")
-      purchasing.cell.text:SetTextColor(1, 1, 1, 1)
-    end
+    ResetRowAutoBuyFlags(purchasing.rowData)
+    SetPurchaseFeedback(purchasing)
   end
 
   if toretry then
-    ResetRowAutoBuyFlags(toretry.row and toretry.row.rowData)
-    if toretry.cell and toretry.cell.text then
-      toretry.cell.text:SetText((toretry.row and toretry.row.rowData and toretry.row.rowData.available) or "")
-      toretry.cell.text:SetTextColor(1, 1, 1, 1)
-    end
+    ResetRowAutoBuyFlags(toretry.rowData)
+    SetPurchaseFeedback(toretry)
   end
 
   purchasing = nil
   toretry = nil
 end
 
-function PurchaseCommodity(row, itemID, quantity, price, cell)
+function PurchaseCommodity(rowData, itemID, quantity, price)
   local itemName, itemLink = C_Item.GetItemInfo(itemID)
 
   fprint('=====================================')
@@ -106,10 +126,9 @@ function PurchaseCommodity(row, itemID, quantity, price, cell)
 
   -- Only set purchased to true if we successfully start the purchase
   local flowData = {
-    row = row,
+    rowData = rowData,
     itemID = itemID,
     quantity = quantity,
-    cell = cell,
     unitPrice = price,
     totalPrice = price * quantity
   }
@@ -121,10 +140,9 @@ end
 
 function StartOneClickFlow(data)
   purchasing = {
-    row = data.row,
+    rowData = data.rowData,
     itemID = data.itemID,
     quantity = data.quantity,
-    cell = data.cell,
     unitPrice = data.unitPrice,
     totalPrice = data.totalPrice
   }
@@ -134,10 +152,7 @@ function StartOneClickFlow(data)
   fprint('unitPrice', Auctionator.Utilities.CreatePaddedMoneyString(purchasing.unitPrice))
   fprint('totalPrice', Auctionator.Utilities.CreatePaddedMoneyString(purchasing.totalPrice))
 
-  if purchasing.cell and purchasing.cell.text then
-    purchasing.cell.text:SetText("starting")
-    purchasing.cell.text:SetTextColor(0.9, 0.9, 0.9, 1)
-  end
+  SetPurchaseFeedback(purchasing, "Starting...")
 
   C_AuctionHouse.StartCommoditiesPurchase(purchasing.itemID, purchasing.quantity)
 end
@@ -154,14 +169,11 @@ local function FailCommodityPurchase(statusText)
     return
   end
 
-  if purchasing.cell and purchasing.cell.text and statusText ~= nil then
-    purchasing.cell.text:SetText(statusText)
-    purchasing.cell.text:SetTextColor(1, 1, 1, 1)
-  end
+  SetPurchaseFeedback(purchasing, statusText)
 
-  if purchasing.row and purchasing.row.rowData then
-    purchasing.row.rowData.purchased = false
-    purchasing.row.rowData.preventedPurchase = false
+  if purchasing.rowData then
+    purchasing.rowData.purchased = false
+    purchasing.rowData.preventedPurchase = false
   end
 
   BroadcastCommodityAutoBuyResult(
@@ -214,19 +226,16 @@ local function OnCommodityPriceUpdatedEvent(self, event, newUnitPrice, newTotalP
     fprint('diffTotal', Auctionator.Utilities.CreatePaddedMoneyString(diffTotal))
 
     fprint('CANCELLING PURCHASE')
-    if purchasing.cell and purchasing.cell.text then
-      purchasing.cell.text:SetText(dsDiff)
-      purchasing.cell.text:SetTextColor(1, 176/255, 0, 1)
-    end
+    SetPurchaseFeedback(purchasing, dsDiff, 1, 176/255, 0)
 
     C_AuctionHouse.CancelCommoditiesPurchase()
 
     -- Mark this row as prevented so SmartBuy knows it was attempted but failed.
     -- Keep purchased true to avoid being treated as a normal unpurchased row by SmartBuy;
     -- manual right-click retries are allowed when preventedPurchase is true.
-    if purchasing.row and purchasing.row.rowData then
-      purchasing.row.rowData.purchased = true
-      purchasing.row.rowData.preventedPurchase = true
+    if purchasing.rowData then
+      purchasing.rowData.purchased = true
+      purchasing.rowData.preventedPurchase = true
     end
 
     BroadcastCommodityAutoBuyResult(
@@ -261,11 +270,7 @@ local function OnCommodityPriceUnavailableEvent(self, event)
     return
   end
 
-  if purchasing.cell and purchasing.cell.text then
-    purchasing.cell.text:SetText("unavailable")
-  end
-
-  FailCommodityPurchase("unavailable")
+  FailCommodityPurchase("Unavailable")
 
   fprint('=====================================')
 end
@@ -324,9 +329,7 @@ local function OnReadyToConfirmPurchaseEvent(self, event)
     return
   end
 
-  if purchasing.cell and purchasing.cell.text then
-    purchasing.cell.text:SetText("confirming")
-  end
+  SetPurchaseFeedback(purchasing, "Confirming...")
   C_AuctionHouse.ConfirmCommoditiesPurchase(purchasing.itemID, purchasing.quantity)
 end
 
@@ -346,17 +349,14 @@ local function OnPurchaseCompletedEvent(self, event)
     return
   end
 
-  if purchasing.cell and purchasing.cell.text then
-    purchasing.cell.text:SetText("purchased")
-    purchasing.cell.text:SetTextColor(139/255, 195/255, 74/255, 1)
-  end
+  SetPurchaseFeedback(purchasing, "Purchased", 139/255, 195/255, 74/255)
 
   -- Keep purchased flag as true to prevent further purchases on this row
   -- (User should move to next row after successful purchase)
-  if purchasing.row and purchasing.row.rowData then
+  if purchasing.rowData then
     -- Ensure purchased is explicitly set to true
-    purchasing.row.rowData.purchased = true
-    purchasing.row.rowData.preventedPurchase = false
+    purchasing.rowData.purchased = true
+    purchasing.rowData.preventedPurchase = false
   end
 
   BroadcastCommodityAutoBuyResult(
@@ -403,9 +403,7 @@ function AuctionatorShoppingResultsRowMixin:OnClick(button, ...)
           return
         end
 
-        local cell = self.cells[5]
-
-        local started = PurchaseCommodity(self, itemKeyInfo.itemID, quantity, self.rowData.minPrice, cell)
+        PurchaseCommodity(self.rowData, self.rowData.itemKey.itemID, quantity, self.rowData.minPrice)
 
         return
       end
@@ -448,6 +446,10 @@ end
 function AuctionatorShoppingResultsRowMixin:Populate(rowData, dataIndex)
   -- Call parent Populate to set rowData and dataIndex
   AuctionatorResultsRowTemplateMixin.Populate(self, rowData, dataIndex)
+  if rowData then
+    purchaseFeedbackFrames[rowData] = self
+  end
+  self:UpdatePurchaseFeedback()
   ApplyRowGearQualityOverlay(self, rowData and rowData.gearQualityTier)
 
   -- Reset all cell colors to white when row is recycled/reused

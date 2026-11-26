@@ -5,7 +5,30 @@
     inherits="AuctionatorResultsRowTemplate"
     virtual="true"
     enableMouse="true"
-  />
+  >
+    <Frames>
+      <Frame parentKey="PurchaseStatus" hidden="true">
+        <Size x="70" y="18"/>
+        <Anchors>
+          <Anchor point="RIGHT" x="-8"/>
+        </Anchors>
+        <Layers>
+          <Layer level="BACKGROUND">
+            <Texture setAllPoints="true">
+              <Color r="0.08" g="0.07" b="0.05" a="0.98"/>
+            </Texture>
+          </Layer>
+          <Layer level="ARTWORK">
+            <FontString parentKey="Label" inherits="GameFontHighlightSmall">
+              <Anchors>
+                <Anchor point="CENTER"/>
+              </Anchors>
+            </FontString>
+          </Layer>
+        </Layers>
+      </Frame>
+    </Frames>
+  </Frame>
   <Frame name="AuctionatorResultsGroupHeaderTemplate" virtual="true">
     <Layers>
       <Layer level="BACKGROUND">

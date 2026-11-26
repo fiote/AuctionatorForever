@@ -742,7 +742,7 @@ function AuctionatorShoppingTabFrameMixin:TryBuyAutoBuySearchTerm(index, searchT
       AutoBuyFormatPrice(rowData.minPrice),
       "each."
     )
-    if PurchaseCommodity(nil, itemKeyInfo.itemID, purchaseQuantity, rowData.minPrice, nil) then
+    if PurchaseCommodity(rowData, itemKeyInfo.itemID, purchaseQuantity, rowData.minPrice) then
       self.pendingAutoBuyCommodityPurchase = {
         itemID = itemKeyInfo.itemID,
         listIndex = index,
@@ -888,12 +888,7 @@ function AuctionatorShoppingTabFrameMixin:SmartBuyNextRow()
           local quantity = frame.rowData.purchaseQuantity or 1
           local price = frame.rowData.minPrice
 
-          -- Get the cell for feedback display (typically column 5 or the status column)
-          local cell = frame.cells and frame.cells[5]
-          if cell then
-            -- Call PurchaseCommodity with the row and details
-            PurchaseCommodity(frame, itemKeyInfo.itemID, quantity, price, cell)
-          end
+          PurchaseCommodity(frame.rowData, itemKeyInfo.itemID, quantity, price)
         end
       end
     end
@@ -926,10 +921,7 @@ function AuctionatorShoppingTabFrameMixin:TryBuyNextPreventedRow()
         if itemKeyInfo and itemKeyInfo.isCommodity then
           local quantity = frame.rowData.purchaseQuantity or 1
           local price = frame.rowData.minPrice
-          local cell = frame.cells and frame.cells[5]
-          if cell then
-            PurchaseCommodity(frame, itemKeyInfo.itemID, quantity, price, cell)
-          end
+          PurchaseCommodity(frame.rowData, itemKeyInfo.itemID, quantity, price)
         end
       end
     end
