@@ -272,12 +272,18 @@ function AuctionatorSaleItemMixin:OnUpdate()
 
   -- Only drop silver/copper when the total is large enough for them to be noise;
   -- otherwise small totals (e.g. 4s 64c) would render as "0 gold".
-  local totalPrice = self.Quantity:GetNumber() * self.Price:GetAmount()
+  local quantity = self.Quantity:GetNumber()
+  local totalPrice = quantity * self.Price:GetAmount()
   self.TotalPrice:SetText(
     Auctionator.Utilities.CreatePaddedMoneyString(totalPrice, totalPrice >= 1000000, totalPrice >= 10000, true)
   )
   local vendorPrice = select(Auctionator.Constants.ITEM_INFO.SELL_PRICE, C_Item.GetItemInfo(self.itemInfo.itemLink))
-  self.VendorPrice:SetText(vendorPrice and GetMoneyString(vendorPrice * self.Quantity:GetNumber(), true) or "-")
+  local vendorTotal = vendorPrice and vendorPrice * quantity
+  local vendorText = vendorTotal and GetMoneyString(vendorTotal, true) or "-"
+  if vendorTotal and vendorTotal > 0 then
+    vendorText = ("%s (%.0f%%)"):format(vendorText, totalPrice / vendorTotal * 100)
+  end
+  self.VendorPrice:SetText(vendorText)
 
   if self.Quantity:GetNumber() > self:GetPostLimit() then
     self:SetMax()
