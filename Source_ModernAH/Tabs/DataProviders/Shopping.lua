@@ -176,6 +176,9 @@ function AuctionatorShoppingTabDataProviderMixin:PrettifyData(entries)
     end
     entry.stat = entry.stat or ""
     entry.statDisplay = FormatStat(entry.stat, self.showFoodStatValue and entry.foodStatValue or nil)
+    if self.isRecipeSearch and entry.recipeSkillColor then
+      entry.statDisplay = "|c" .. entry.recipeSkillColor .. entry.statDisplay .. "|r"
+    end
     if not self.groupByStat then
       entry.startsStatGroup = nil
     end
@@ -355,6 +358,29 @@ function AuctionatorShoppingTabDataProviderMixin:GetDisplayIndexProvider()
   end
 
   local rows = {}
+  if self.isRecipeSearch then
+    local groups = {
+      { label = "Can learn now (all)", rank = 1 },
+      { label = "Can learn now (upgrades)", rank = 1, upgrades = true },
+      { label = "Requires more skill (all)", rank = 2 },
+      { label = "Requires more skill (upgrades)", rank = 2, upgrades = true },
+    }
+    for _, group in ipairs(groups) do
+      local headerAdded = false
+      for index = 1, self:GetCount() do
+        local entry = self:GetEntryAt(index)
+        if entry.recipeGroup == group.rank and (not group.upgrades or entry.recipeUpgrade) then
+          if not headerAdded then
+            table.insert(rows, { label = group.label })
+            headerAdded = true
+          end
+          table.insert(rows, index)
+        end
+      end
+    end
+    return CreateDataProvider(rows)
+  end
+
   for index = 1, self:GetCount() do
     local entry = self:GetEntryAt(index)
     if entry.startsStatGroup then

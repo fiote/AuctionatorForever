@@ -504,7 +504,7 @@ local function UpdateRecipeProfessions()
   for index = 1, 6 do
     local profession = professions[index]
     if profession then
-      local name, _, rank, _, _, _, skillLine = GetProfessionInfo(profession)
+      local name, _, rank, _, _, _, skillLine, bonus = GetProfessionInfo(profession)
       if name and type(rank) == "number" and not (issecretvalue and issecretvalue(rank)) then
         local category = "Recipes:" .. tostring(skillLine or name)
         local subclass
@@ -517,7 +517,8 @@ local function UpdateRecipeProfessions()
             end
           end
         end
-        recipeByCategory[category] = { name = name, rank = rank, subclass = subclass }
+        if (issecretvalue and issecretvalue(bonus)) or type(bonus) ~= "number" then bonus = 0 end
+        recipeByCategory[category] = { name = name, rank = rank, bonus = bonus, subclass = subclass }
       end
     end
   end
@@ -925,9 +926,63 @@ local function FilterVendorProfit(vendor, rows, callback)
   end
 end
 
+local daylightRecipeData, daylightRecipesByItem
+
+local function GetDaylightRecipes(itemID, profession)
+  local craft = DaylightUI and DaylightUI.Craft
+  local data = craft and craft.SkillLearnData
+  if type(data) ~= "table" then return end
+  if daylightRecipeData ~= data then
+    daylightRecipeData, daylightRecipesByItem = data, {}
+    for spellID, details in pairs(data) do
+      if type(details) == "table" and type(details[4]) == "number" then
+        local list = daylightRecipesByItem[details[4]] or {}
+        list[#list + 1] = { id = spellID, line = details[1], out = details[6] }
+        daylightRecipesByItem[details[4]] = list
+      end
+    end
+  end
+  local line = craft.SkillLearn and craft.SkillLearn.LINES and craft.SkillLearn.LINES[profession.name]
+  local matches = {}
+  for _, entry in ipairs(daylightRecipesByItem[itemID] or {}) do
+    if line and entry.line == line then matches[#matches + 1] = entry end
+  end
+  return matches
+end
+
+local function GetRecipeSkillColor(entries, skill)
+  local craft = DaylightUI and DaylightUI.Craft
+  local ranges = craft and craft.SkillRanges
+  if not (ranges and ranges.Of and entries and #entries > 0) then return end
+  local color
+  for _, entry in ipairs(entries) do
+    local t = ranges.Of(entry.id)
+    if not t then return end
+    local current = skill < t[2] and "ffff8040" or skill < t[3] and "ffffff00"
+      or skill < t[4] and "ff20c020" or "ff808080"
+    if color and color ~= current then return end
+    color = current
+  end
+  return color
+end
+
+local function CheckRecipeUpgrade(link)
+  local parts = DaylightUI and DaylightUI.Win and DaylightUI.Win.Parts
+  if not parts then return false end
+  local current = parts.PawnTiles and parts.PawnTiles.IsUpgrade
+  local alts = parts.PawnAlts and parts.PawnAlts.Check
+  local currentResult = current and current(link)
+  if currentResult == true then return true end
+  local altResult = alts and alts(link)
+  if type(altResult) == "table" and #altResult > 0 then return true end
+  if (current and currentResult == nil) or (alts and altResult == nil) then return nil end
+  return false
+end
+
 local function FilterRecipes(recipe, rows, callback)
   local accepted = {}
   local pending, finished = 1, false
+  local deadline = GetTime() + 2.5
 
   local function Finish()
     if finished then return end
@@ -970,7 +1025,34 @@ local function FilterRecipes(recipe, rows, callback)
           if not known and ((recipe.subclass and subclass == recipe.subclass) or matchesProfession) then
             local rank = requiredRank or 1
             row.recipeGroup = rank <= recipe.rank and 1 or 2
-            row.stat = row.recipeGroup == 1 and "Can learn now" or "Requires more skill"
+            row.stat = row.recipeGroup == 2 and tostring(rank) or "Can learn now"
+            local entries = GetDaylightRecipes(itemID, recipe)
+            if row.recipeGroup == 1 then
+              row.recipeSkillColor = GetRecipeSkillColor(entries, recipe.rank + recipe.bonus)
+            end
+            local parts = DaylightUI and DaylightUI.Win and DaylightUI.Win.Parts
+            if parts and (parts.PawnTiles or parts.PawnAlts) then
+              for _, entry in ipairs(entries or {}) do
+                if type(entry.out) == "number" and entry.out > 0 then
+                  pending = pending + 1
+                  Item:CreateFromItemID(entry.out):ContinueOnItemLoad(function()
+                    if finished then return end
+                    local _, link = C_Item.GetItemInfo(entry.out)
+                    local function Check()
+                      if finished then return end
+                      local result = link and CheckRecipeUpgrade(link)
+                      if result == nil and GetTime() < deadline then
+                        C_Timer.After(0.15, Check)
+                        return
+                      end
+                      if result then row.recipeUpgrade = true end
+                      ItemReady()
+                    end
+                    Check()
+                  end)
+                end
+              end
+            end
             row.searchTerm = Auctionator.Search.ReconstituteAdvancedSearch({
               searchString = C_Item.GetItemInfo(itemID), isExact = true,
             })
