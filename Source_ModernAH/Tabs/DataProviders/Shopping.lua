@@ -87,6 +87,8 @@ end
 function AuctionatorShoppingTabDataProviderMixin:ReceiveEvent(eventName, eventData, ...)
   if eventName == Auctionator.Shopping.Tab.Events.SearchStart then
     local category = ...
+    local getRecipe = Auctionator.Shopping.GetRecipeSuggestion
+    self.isRecipeSearch = getRecipe and getRecipe(category) ~= nil
     local getGear = Auctionator.Shopping.GetGearSuggestion
     self.isGearSearch = getGear and getGear(category) ~= nil
     local getVendor = Auctionator.Shopping.GetVendorSuggestion
@@ -94,8 +96,8 @@ function AuctionatorShoppingTabDataProviderMixin:ReceiveEvent(eventName, eventDa
     self.isVendorSearch = vendor ~= nil
     self.isVendorTradeGoods = vendor and vendor.classID == Enum.ItemClass.Tradegoods
     self.showFoodStatValue = category == "Foods"
-    self.groupByStat = category == "Foods" or category == "Elixirs" or category == "Potions" or category == "Burst"
-    if self.isGearSearch or self.isVendorSearch then
+    self.groupByStat = self.isRecipeSearch or category == "Foods" or category == "Elixirs" or category == "Potions" or category == "Burst"
+    if self.isGearSearch or self.isVendorSearch or self.isRecipeSearch then
       if not self.sortBeforeSpecialSearch then
         self.sortBeforeSpecialSearch = {
           key = self.presetSort.key,
@@ -103,8 +105,8 @@ function AuctionatorShoppingTabDataProviderMixin:ReceiveEvent(eventName, eventDa
           usingDefaultGroupedSort = self.usingDefaultGroupedSort,
         }
       end
-      local direction = self.isGearSearch and Auctionator.Constants.SORT.ASCENDING or Auctionator.Constants.SORT.DESCENDING
-      self:SetPresetSort("value", direction)
+      local direction = (self.isGearSearch or self.isRecipeSearch) and Auctionator.Constants.SORT.ASCENDING or Auctionator.Constants.SORT.DESCENDING
+      self:SetPresetSort(self.isRecipeSearch and "minPrice" or "value", direction)
     else
       if self.sortBeforeSpecialSearch then
         local previous = self.sortBeforeSpecialSearch
@@ -184,7 +186,7 @@ end
 
 function AuctionatorShoppingTabDataProviderMixin:ProcessItemKey(entry, itemKeyInfo)
   AuctionatorItemKeyLoadingMixin.ProcessItemKey(self, entry, itemKeyInfo)
-  if entry.gearUpgradePercent ~= nil or entry.vendorProfit ~= nil then
+  if self.isRecipeSearch or entry.gearUpgradePercent ~= nil or entry.vendorProfit ~= nil then
     return
   end
 
@@ -273,7 +275,10 @@ function AuctionatorShoppingTabDataProviderMixin:UseDefaultGroupedSort()
 end
 
 function AuctionatorShoppingTabDataProviderMixin:ClearSort()
-  if self.isGearSearch or self.isVendorSearch then
+  if self.isRecipeSearch then
+    self:SetPresetSort("minPrice", Auctionator.Constants.SORT.ASCENDING)
+    self:Sort(self.presetSort.key, self.presetSort.direction)
+  elseif self.isGearSearch or self.isVendorSearch then
     local direction = self.isGearSearch and Auctionator.Constants.SORT.ASCENDING or Auctionator.Constants.SORT.DESCENDING
     self:SetPresetSort("value", direction)
     self:Sort(self.presetSort.key, self.presetSort.direction)
@@ -287,6 +292,25 @@ end
 
 function AuctionatorShoppingTabDataProviderMixin:Sort(fieldName, sortDirection)
   local comparator = COMPARATORS[fieldName](sortDirection, fieldName)
+
+  if self.isRecipeSearch then
+    table.sort(self.results, function(left, right)
+      if left.recipeGroup ~= right.recipeGroup then
+        return left.recipeGroup < right.recipeGroup
+      end
+      if left.minPrice ~= right.minPrice then
+        return left.minPrice < right.minPrice
+      end
+      return left.sortingIndex < right.sortingIndex
+    end)
+    local previousGroup
+    for _, entry in ipairs(self.results) do
+      entry.startsStatGroup = previousGroup ~= entry.recipeGroup
+      previousGroup = entry.recipeGroup
+    end
+    self:SetDirty()
+    return
+  end
 
   if self.groupByStat then
     local sortGroupsDescending = fieldName == "stat" and sortDirection == Auctionator.Constants.SORT.DESCENDING

@@ -492,8 +492,47 @@ function Auctionator.Shopping.GetVendorSuggestion(category)
   return vendorByCategory[category]
 end
 
+local recipeByCategory = {}
+
+local function UpdateRecipeProfessions()
+  wipe(recipeByCategory)
+  if not GetProfessions or not GetProfessionInfo then
+    return
+  end
+  local professions = { GetProfessions() }
+  local getSubclassName = C_Item.GetItemSubClassInfo or GetItemSubClassInfo
+  for index = 1, 6 do
+    local profession = professions[index]
+    if profession then
+      local name, _, rank, _, _, _, skillLine = GetProfessionInfo(profession)
+      if name and type(rank) == "number" and not (issecretvalue and issecretvalue(rank)) then
+        local category = "Recipes:" .. tostring(skillLine or name)
+        local subclass
+        if getSubclassName then
+          for id = 0, 20 do
+            local subclassName = getSubclassName(Enum.ItemClass.Recipe, id)
+            if subclassName and subclassName:lower() == name:lower() then
+              subclass = id
+              break
+            end
+          end
+        end
+        recipeByCategory[category] = { name = name, rank = rank, subclass = subclass }
+      end
+    end
+  end
+end
+
+function Auctionator.Shopping.GetRecipeSuggestion(category)
+  return recipeByCategory[category]
+end
+
 local function NewSuggestions(includeVendor)
   local suggestions = {}
+  UpdateRecipeProfessions()
+  for category in pairs(recipeByCategory) do
+    suggestions[category] = {}
+  end
   if includeVendor then
     for category in pairs(vendorByCategory) do
       suggestions[category] = {}
@@ -693,6 +732,10 @@ local function GetArmorSubclass(level)
 end
 
 function Auctionator.Shopping.GetSuggestedSearchFilters(category)
+  local recipe = recipeByCategory[category]
+  if recipe then
+    return { { classID = Enum.ItemClass.Recipe, subClassID = recipe.subclass } }
+  end
   local vendor = vendorByCategory[category]
   if vendor then
     local filters = vendor.classID and { { classID = vendor.classID } } or nil
@@ -882,7 +925,72 @@ local function FilterVendorProfit(vendor, rows, callback)
   end
 end
 
+local function FilterRecipes(recipe, rows, callback)
+  local accepted = {}
+  local pending, finished = 1, false
+
+  local function Finish()
+    if finished then return end
+    finished = true
+    local results = {}
+    for index, row in ipairs(rows) do
+      if accepted[index] then table.insert(results, row) end
+    end
+    callback(results)
+  end
+
+  local function ItemReady()
+    pending = pending - 1
+    if pending == 0 then Finish() end
+  end
+
+  for index, row in ipairs(rows) do
+    local itemID = row.itemKey and row.itemKey.itemID
+    if itemID and itemID > 0 and (row.totalQuantity or 0) > 0 and (row.minPrice or 0) > 0 then
+      pending = pending + 1
+      Item:CreateFromItemID(itemID):ContinueOnItemLoad(function()
+        if finished then return end
+        local _, _, _, _, _, classID, subclass = C_Item.GetItemInfoInstant(itemID)
+        local tooltip = C_TooltipInfo.GetItemByID(itemID)
+        if classID == Enum.ItemClass.Recipe and tooltip and tooltip.lines and #tooltip.lines > 0 then
+          local known, requiredRank, matchesProfession = false, nil, false
+          for _, line in ipairs(tooltip.lines) do
+            local text = TooltipLineText(line):lower():gsub("%s+", " ")
+            if text:find("already known", 1, true) then known = true end
+            local required = text:match("^%s*requires%s+(.+)$")
+            if required then
+              local skillName, rank = required:match("^(.-)%s*%(%s*(%d+)%s*%)%s*$")
+              skillName = skillName or required
+              if skillName == recipe.name:lower() then
+                matchesProfession = true
+                requiredRank = tonumber(rank) or 1
+              end
+            end
+          end
+          if not known and ((recipe.subclass and subclass == recipe.subclass) or matchesProfession) then
+            local rank = requiredRank or 1
+            row.recipeGroup = rank <= recipe.rank and 1 or 2
+            row.stat = row.recipeGroup == 1 and "Can learn now" or "Requires more skill"
+            row.searchTerm = Auctionator.Search.ReconstituteAdvancedSearch({
+              searchString = C_Item.GetItemInfo(itemID), isExact = true,
+            })
+            accepted[index] = true
+          end
+        end
+        ItemReady()
+      end)
+    end
+  end
+  ItemReady()
+  if not finished then C_Timer.After(3, Finish) end
+end
+
 function Auctionator.Shopping.FilterSuggestedSearchResults(category, rows, callback, gearScale)
+  local recipe = recipeByCategory[category]
+  if recipe then
+    FilterRecipes(recipe, rows, callback)
+    return
+  end
   local vendor = vendorByCategory[category]
   if vendor then
     FilterVendorProfit(vendor, rows, callback)
@@ -1029,6 +1137,9 @@ characterFrame:RegisterEvent("SKILL_LINES_CHANGED")
 characterFrame:RegisterEvent("CHAT_MSG_SKILL")
 characterFrame:SetScript("OnEvent", function(_, event, value)
   if not currentScan then
+    if event == "SKILL_LINES_CHANGED" and Auctionator.Shopping.ListManager then
+      Auctionator.Shopping.GenerateSuggestions(true)
+    end
     return
   end
 

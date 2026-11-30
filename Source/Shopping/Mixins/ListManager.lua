@@ -48,6 +48,11 @@ local function GetVendorSuggestion(category)
 end
 
 local function GetSuggestedListName(category)
+  local getRecipe = Auctionator.Shopping.GetRecipeSuggestion
+  local recipe = getRecipe and getRecipe(category)
+  if recipe then
+    return "[Recipes] " .. recipe.name
+  end
   local vendor = GetVendorSuggestion(category)
   if vendor then
     return "[Vendor] " .. vendor.name
@@ -63,8 +68,12 @@ local function GetListSortKey(list)
   local category = list.suggestedCategory
   local gear = GetGearSuggestion(category)
   local vendor = GetVendorSuggestion(category)
+  local getRecipe = Auctionator.Shopping.GetRecipeSuggestion
+  local recipe = getRecipe and getRecipe(category)
   -- Keep the generated groups together while retaining the manual lists' name order.
-  if gear then
+  if recipe then
+    return "[gear]", 4, 0
+  elseif gear then
     return "[gear]", 2, gear.order
   elseif vendor then
     return "[gear]", 3, vendor.quality * 10 + (vendor.order or 0)

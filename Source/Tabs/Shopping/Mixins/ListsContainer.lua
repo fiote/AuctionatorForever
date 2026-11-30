@@ -14,6 +14,10 @@ local function GetSuggestionGroup(list)
   if not list:IsSuggested() then
     return
   end
+  local getRecipe = Auctionator.Shopping.GetRecipeSuggestion
+  if getRecipe and getRecipe(list:GetSuggestedCategory()) then
+    return "[Recipes]"
+  end
   local getVendor = Auctionator.Shopping.GetVendorSuggestion
   if getVendor and getVendor(list:GetSuggestedCategory()) then
     return "[Vendor]"
