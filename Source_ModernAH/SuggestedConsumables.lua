@@ -768,23 +768,6 @@ function Auctionator.Shopping.GetSuggestedSearchFilters(category)
   end
 end
 
-local function ScoreForGearSlot(verdict, slots, link)
-  if type(verdict) ~= "table" or verdict.usable == false then
-    return
-  end
-  if slots[verdict.slot] then
-    return verdict.slot, verdict.score
-  end
-  local byHand = verdict.byHand
-  if byHand and slots[INVSLOT_MAINHAND] then
-    return INVSLOT_MAINHAND, byHand[INVSLOT_MAINHAND]
-  end
-  if byHand and slots[INVSLOT_OFFHAND] and CanDualWield and CanDualWield()
-      and select(4, C_Item.GetItemInfoInstant(link)) == "INVTYPE_WEAPON" then
-    return INVSLOT_OFFHAND, byHand[INVSLOT_OFFHAND]
-  end
-end
-
 local function FilterGearUpgrades(gear, rows, callback, scale)
   local upgrades = PawnForever and PawnForever.Upgrades
   if not upgrades or not upgrades.Check then
@@ -795,10 +778,9 @@ local function FilterGearUpgrades(gear, rows, callback, scale)
 
   local scales = PawnForever.Scales
   scale = scale or (scales and scales.Main and scales:Main())
-  local wornLinks, eligibleSlots = {}, {}
+  local eligibleSlots = {}
   for _, slot in ipairs(gear.slots) do
     eligibleSlots[slot] = true
-    wornLinks[slot] = GetInventoryItemLink("player", slot)
   end
   local pending, accepted = {}, {}
   for index, row in ipairs(rows) do
@@ -809,16 +791,6 @@ local function FilterGearUpgrades(gear, rows, callback, scale)
 
   local deadline = GetTime() + 3
   local function CheckRows()
-    local wornScores = {}
-    for slot in pairs(eligibleSlots) do
-      local link = wornLinks[slot]
-      local worn = link and upgrades:Check(link, scale)
-      if not link then
-        wornScores[slot] = 0
-      elseif type(worn) == "table" then
-        wornScores[slot] = (worn.byHand and worn.byHand[slot]) or worn.score
-      end
-    end
     for index, row in pairs(pending) do
       local key = row.itemKey
       local link = row.itemLink or Auctionator.Utilities.GetItemLinkFromItemKey(key)
@@ -834,19 +806,14 @@ local function FilterGearUpgrades(gear, rows, callback, scale)
         verdict = upgrades:Check(link, scale)
       end
       if verdict ~= nil then
-        local slot, score = ScoreForGearSlot(verdict, eligibleSlots, link)
-        if type(score) ~= "number" then
-          pending[index] = nil
-        else
-          local wornScore = wornScores[slot]
-          if type(wornScore) == "number" then
-            pending[index] = nil
-            if score > wornScore then
-              row.itemLink = link
-              row.gearUpgradePercent = wornScore > 0 and ((score - wornScore) / wornScore * 100) or false
-              accepted[index] = row
-            end
+        pending[index] = nil
+        if type(verdict) == "table" and verdict.usable and verdict.upgrade and eligibleSlots[verdict.slot] then
+          row.itemLink = link
+          row.gearUpgradePercent = verdict.gain or false
+          if not verdict.gain and upgrades.GainText then
+            row.gearUpgradeText = upgrades.GainText(verdict, true)
           end
+          accepted[index] = row
         end
       elseif not link then
         C_Item.RequestLoadItemDataByID(key.itemID)

@@ -151,7 +151,7 @@ local function FormatUpgradePercent(percent)
   elseif percent >= 25 then
     quality = 2
   end
-  local text = ("%d%%"):format(math.floor(percent + 0.5))
+  local text = ("%d%%"):format(math.max(1, math.floor(percent + 0.5)))
   local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
   return color and color.color:WrapTextInColorCode(text) or text
 end
@@ -170,7 +170,7 @@ function AuctionatorShoppingTabDataProviderMixin:PrettifyData(entries)
       entry.value = entry.vendorProfit
     elseif entry.gearUpgradePercent ~= nil then
       entry.value = entry.gearUpgradePercent or 0
-      entry.valueDisplay = FormatUpgradePercent(entry.gearUpgradePercent)
+      entry.valueDisplay = entry.gearUpgradeText or FormatUpgradePercent(entry.gearUpgradePercent)
     else
       entry.value = entry.value or 0
       entry.valueDisplay = entry.value
