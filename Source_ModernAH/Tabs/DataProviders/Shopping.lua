@@ -94,6 +94,7 @@ function AuctionatorShoppingTabDataProviderMixin:ReceiveEvent(eventName, eventDa
     local getVendor = Auctionator.Shopping.GetVendorSuggestion
     local vendor = getVendor and getVendor(category)
     self.isVendorSearch = vendor ~= nil
+    self.isItemSearch = category ~= nil and not self.isRecipeSearch and not self.isGearSearch and not self.isVendorSearch
     self.isVendorTradeGoods = vendor and vendor.classID == Enum.ItemClass.Tradegoods
     self.showFoodStatValue = category == "Foods"
     self.groupByStat = self.isRecipeSearch or category == "Foods" or category == "Elixirs" or category == "Potions" or category == "Burst"
@@ -411,11 +412,17 @@ local vendorColumnHideStates = {
   [AUCTIONATOR_L_RESULTS_STAT_COLUMN] = true,
 }
 
+local itemColumnHideStates = CopyTable(vendorColumnHideStates)
+itemColumnHideStates[AUCTIONATOR_L_RESULTS_STAT_COLUMN] = false
+
+local recipeColumnHideStates = CopyTable(itemColumnHideStates)
+recipeColumnHideStates[AUCTIONATOR_L_RESULTS_VALUE_COLUMN] = true
+
 local vendorTradeGoodsColumnHideStates = CopyTable(vendorColumnHideStates)
 vendorTradeGoodsColumnHideStates[AUCTIONATOR_L_RESULTS_AVAILABLE_COLUMN] = false
 
 function AuctionatorShoppingTabDataProviderMixin:CanCustomiseColumns()
-  return not self.isVendorSearch
+  return not self.isVendorSearch and not self.isGearSearch and not self.isItemSearch and not self.isRecipeSearch
 end
 
 function AuctionatorShoppingTabDataProviderMixin:GetColumnWidth(column)
@@ -428,6 +435,12 @@ end
 function AuctionatorShoppingTabDataProviderMixin:GetColumnHideStates()
   if self.isVendorSearch then
     return self.isVendorTradeGoods and vendorTradeGoodsColumnHideStates or vendorColumnHideStates
+  elseif self.isGearSearch then
+    return vendorColumnHideStates
+  elseif self.isItemSearch then
+    return itemColumnHideStates
+  elseif self.isRecipeSearch then
+    return recipeColumnHideStates
   end
   return Auctionator.Config.Get(Auctionator.Config.Options.COLUMNS_SHOPPING)
 end
