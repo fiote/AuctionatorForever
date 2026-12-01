@@ -404,8 +404,8 @@ function AuctionatorShoppingTabFrameMixin:OnLoad()
   self.GenerateSuggestionsAlt:SetShown(showSuggestions)
   if showSuggestions then
     self:UpdateSuggestionButtons()
-    if PawnForever and PawnForever.On then
-      PawnForever:On("REFRESH", function()
+    if Poise and Poise.On then
+      Poise:On("REFRESH", function()
         self:UpdateSuggestionButtons()
       end)
     end

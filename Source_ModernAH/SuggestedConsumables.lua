@@ -641,7 +641,7 @@ QueueRefresh = function(scan)
 end
 
 function Auctionator.Shopping.GetAlternateGearScale()
-  local pawn = PawnForever
+  local pawn = Poise
   if pawn and pawn.char and pawn.Scales and pawn.Scales.Second then
     return pawn.Scales:Second()
   end
@@ -769,14 +769,14 @@ function Auctionator.Shopping.GetSuggestedSearchFilters(category)
 end
 
 local function FilterGearUpgrades(gear, rows, callback, scale)
-  local upgrades = PawnForever and PawnForever.Upgrades
+  local upgrades = Poise and Poise.Upgrades
   if not upgrades or not upgrades.Check then
     Auctionator.Utilities.Message(AUCTIONATOR_L_GEAR_REQUIRES_PAWN_FOREVER)
     callback({})
     return
   end
 
-  local scales = PawnForever.Scales
+  local scales = Poise.Scales
   scale = scale or (scales and scales.Main and scales:Main())
   local eligibleSlots = {}
   for _, slot in ipairs(gear.slots) do
