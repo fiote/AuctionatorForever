@@ -71,6 +71,10 @@ function Auctionator.Groups.UnhideAll()
   AUCTIONATOR_SELLING_GROUPS.HiddenItems = {}
 end
 
+function Auctionator.Groups.TempUnhideAll()
+  AUCTIONATOR_SELLING_GROUPS.TempHiddenItems = {}
+end
+
 function Auctionator.Groups.GetHiddenItemLinks()
   return AUCTIONATOR_SELLING_GROUPS.HiddenItems
 end

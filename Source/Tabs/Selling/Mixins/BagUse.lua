@@ -133,6 +133,11 @@ function AuctionatorBagUseMixin:BagItemClicked(button, mouseButton)
         else
           rootDescription:CreateButton(AUCTIONATOR_L_UNHIDE_ALL, function() self:UnhideAll() end)
         end
+        if next(self.View.tempHiddenItems) == nil then
+          rootDescription:CreateTitle(GRAY_FONT_COLOR:WrapTextInColorCode(AUCTIONATOR_L_UNHIDE_ALL_TEMP))
+        else
+          rootDescription:CreateButton(AUCTIONATOR_L_UNHIDE_ALL_TEMP, function() self:TempUnhideAll() end)
+        end
       end
     end)
   end
@@ -190,6 +195,11 @@ function AuctionatorBagUseMixin:TempUnhideItem(button)
       Auctionator.Groups.TempUnhideItemLink(link)
     end
   end
+  Auctionator.Groups.CallbackRegistry:TriggerEvent("Customise.EditMade")
+end
+
+function AuctionatorBagUseMixin:TempUnhideAll()
+  Auctionator.Groups.TempUnhideAll()
   Auctionator.Groups.CallbackRegistry:TriggerEvent("Customise.EditMade")
 end
 
