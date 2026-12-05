@@ -34,13 +34,17 @@ function AuctionatorDirectSearchProviderMixin:CreateSearchTerm(term, config)
   Auctionator.Debug.Message("AuctionatorDirectSearchProviderMixin:CreateSearchTerm()", term)
 
   local parsed = Auctionator.Search.SplitAdvancedSearch(term)
+  local filters = GetQualityFilters(parsed.quality)
+  if config and config.usableOnly and Enum.AuctionHouseFilter.UsableOnly then
+    table.insert(filters, Enum.AuctionHouseFilter.UsableOnly)
+  end
 
   return {
     query = {
       searchString = parsed.searchString,
       minLevel = parsed.minLevel,
       maxLevel = parsed.maxLevel,
-      filters = GetQualityFilters(parsed.quality),
+      filters = filters,
       itemClassFilters = (config and config.itemClassFilters) or Auctionator.Search.GetItemClassCategories(parsed.categoryKey),
       sorts = Auctionator.Constants.ShoppingSorts,
     },

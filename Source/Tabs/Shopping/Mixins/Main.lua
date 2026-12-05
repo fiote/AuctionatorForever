@@ -115,6 +115,7 @@ function AuctionatorShoppingTabFrameMixin:SearchShoppingList(list)
     }) or ""
     self:DoSearch({ term }, {
       itemClassFilters = filters,
+      usableOnly = gear ~= nil,
       suggestedCategory = category,
       suggestedListName = list:GetName(),
       gearList = gear and list or nil,
