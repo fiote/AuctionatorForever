@@ -108,8 +108,8 @@ function AuctionatorShoppingTabDataProviderMixin:ReceiveEvent(eventName, eventDa
           usingDefaultGroupedSort = self.usingDefaultGroupedSort,
         }
       end
-      local direction = (self.isGearSearch or self.isRecipeSearch or self.isContainerSearch) and Auctionator.Constants.SORT.ASCENDING or Auctionator.Constants.SORT.DESCENDING
-      self:SetPresetSort((self.isRecipeSearch or self.isContainerSearch) and "minPrice" or "value", direction)
+      local direction = (self.isGearSearch or self.isRecipeSearch) and Auctionator.Constants.SORT.ASCENDING or Auctionator.Constants.SORT.DESCENDING
+      self:SetPresetSort(self.isRecipeSearch and "minPrice" or "value", direction)
     else
       if self.sortBeforeSpecialSearch then
         local previous = self.sortBeforeSpecialSearch
@@ -281,10 +281,10 @@ function AuctionatorShoppingTabDataProviderMixin:UseDefaultGroupedSort()
 end
 
 function AuctionatorShoppingTabDataProviderMixin:ClearSort()
-  if self.isRecipeSearch or self.isContainerSearch then
+  if self.isRecipeSearch then
     self:SetPresetSort("minPrice", Auctionator.Constants.SORT.ASCENDING)
     self:Sort(self.presetSort.key, self.presetSort.direction)
-  elseif self.isGearSearch or self.isVendorSearch then
+  elseif self.isGearSearch or self.isVendorSearch or self.isContainerSearch then
     local direction = self.isGearSearch and Auctionator.Constants.SORT.ASCENDING or Auctionator.Constants.SORT.DESCENDING
     self:SetPresetSort("value", direction)
     self:Sort(self.presetSort.key, self.presetSort.direction)
