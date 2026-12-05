@@ -492,6 +492,23 @@ function Auctionator.Shopping.GetVendorSuggestion(category)
   return vendorByCategory[category]
 end
 
+local reagentBagSubclass = Enum.ItemContainerSubclass and Enum.ItemContainerSubclass.Reagent or 11
+local containerByCategory = {
+  ContainerBags = { name = "Bags", order = 1, classID = Enum.ItemClass.Container, subClassID = 0 },
+  ContainerReagents = { name = "Reagents", order = 2, classID = Enum.ItemClass.Container, subClassID = reagentBagSubclass },
+  ContainerAmmo = { name = "Ammo", order = 3, classID = Enum.ItemClass.Quiver },
+}
+
+function Auctionator.Shopping.GetContainerSuggestion(category)
+  local container = containerByCategory[category]
+  if not container or not container.classID then return end
+  if category == "ContainerAmmo" then
+    local _, class = UnitClass("player")
+    if class ~= "HUNTER" then return end
+  end
+  return container
+end
+
 local recipeByCategory = {}
 
 local function UpdateRecipeProfessions()
@@ -531,6 +548,11 @@ end
 local function NewSuggestions(includeVendor)
   local suggestions = {}
   UpdateRecipeProfessions()
+  for category in pairs(containerByCategory) do
+    if Auctionator.Shopping.GetContainerSuggestion(category) then
+      suggestions[category] = {}
+    end
+  end
   for category in pairs(recipeByCategory) do
     suggestions[category] = {}
   end
@@ -733,6 +755,10 @@ local function GetArmorSubclass(level)
 end
 
 function Auctionator.Shopping.GetSuggestedSearchFilters(category)
+  local container = Auctionator.Shopping.GetContainerSuggestion(category)
+  if container then
+    return { { classID = container.classID, subClassID = container.subClassID } }, UnitLevel("player")
+  end
   local recipe = recipeByCategory[category]
   if recipe then
     return { { classID = Enum.ItemClass.Recipe, subClassID = recipe.subclass } }
@@ -893,6 +919,104 @@ local function FilterVendorProfit(vendor, rows, callback)
   end
 end
 
+local function MatchesContainer(category, classID, subClassID)
+  if category == "ContainerBags" then
+    return classID == Enum.ItemClass.Container and subClassID == 0
+  elseif category == "ContainerReagents" then
+    return classID == Enum.ItemClass.Container and subClassID == reagentBagSubclass
+  elseif category == "ContainerAmmo" then
+    return Enum.ItemClass.Quiver ~= nil and classID == Enum.ItemClass.Quiver
+  end
+  return false
+end
+
+local function SmallestEquippedContainer(category)
+  local minimum
+  local toInventoryID = C_Container.ContainerIDToInventoryID or ContainerIDToInventoryID
+  if not toInventoryID then return end
+  for bag = 1, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) do
+    local size = C_Container.GetContainerNumSlots(bag)
+    if size and size > 0 then
+      local slot = toInventoryID(bag)
+      local link = slot and GetInventoryItemLink("player", slot)
+      if not link then return end
+      local _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(link)
+      if classID == nil or subClassID == nil then return end
+      if MatchesContainer(category, classID, subClassID) then
+        minimum = math.min(minimum or size, size)
+      end
+    end
+  end
+  return minimum or 0
+end
+
+local function ContainerCapacity(itemID)
+  local tooltip = C_TooltipInfo.GetItemByID(itemID)
+  for _, line in ipairs(tooltip and tooltip.lines or {}) do
+    local text = TooltipLineText(line)
+    local slots = text:match("^%s*(%d+)%s+[Ss]lots?%f[%A]")
+    if slots then return tonumber(slots) end
+  end
+end
+
+local function FilterContainers(category, rows, callback)
+  local minimum = SmallestEquippedContainer(category)
+  if minimum == nil then
+    Auctionator.Utilities.Message("Could not read equipped bags. Try the search again.")
+    callback({})
+    return
+  end
+  local accepted = {}
+  local pending, finished = 1, false
+  local deadline = GetTime() + 2.5
+  local function Finish()
+    if finished then return end
+    finished = true
+    local results = {}
+    for index, row in ipairs(rows) do
+      if accepted[index] then results[#results + 1] = row end
+    end
+    callback(results)
+  end
+  local function ItemReady()
+    pending = pending - 1
+    if pending == 0 then Finish() end
+  end
+  for index, row in ipairs(rows) do
+    local itemID = row.itemKey and row.itemKey.itemID
+    if itemID and itemID > 0 and (row.totalQuantity or 0) > 0 and (row.minPrice or 0) > 0 then
+      pending = pending + 1
+      Item:CreateFromItemID(itemID):ContinueOnItemLoad(function()
+        if finished then return end
+        local _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(itemID)
+        local requiredLevel = select(5, C_Item.GetItemInfo(itemID))
+        if not MatchesContainer(category, classID, subClassID) or type(requiredLevel) ~= "number"
+            or (issecretvalue and issecretvalue(requiredLevel)) or requiredLevel > UnitLevel("player") then
+          ItemReady()
+          return
+        end
+        local function CheckCapacity()
+          if finished then return end
+          local slots = ContainerCapacity(itemID)
+          if slots == nil and GetTime() < deadline then
+            C_Timer.After(0.15, CheckCapacity)
+            return
+          end
+          if slots and slots > minimum then
+            row.containerSlots = slots
+            row.value = slots
+            accepted[index] = true
+          end
+          ItemReady()
+        end
+        CheckCapacity()
+      end)
+    end
+  end
+  ItemReady()
+  if not finished then C_Timer.After(3, Finish) end
+end
+
 local daylightRecipeData, daylightRecipesByItem
 
 local function GetDaylightRecipes(itemID, profession)
@@ -1035,6 +1159,11 @@ local function FilterRecipes(recipe, rows, callback)
 end
 
 function Auctionator.Shopping.FilterSuggestedSearchResults(category, rows, callback, gearScale)
+  local container = Auctionator.Shopping.GetContainerSuggestion(category)
+  if container then
+    FilterContainers(category, rows, callback)
+    return
+  end
   local recipe = recipeByCategory[category]
   if recipe then
     FilterRecipes(recipe, rows, callback)

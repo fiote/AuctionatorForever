@@ -87,6 +87,8 @@ end
 function AuctionatorShoppingTabDataProviderMixin:ReceiveEvent(eventName, eventData, ...)
   if eventName == Auctionator.Shopping.Tab.Events.SearchStart then
     local category = ...
+    local getContainer = Auctionator.Shopping.GetContainerSuggestion
+    self.isContainerSearch = getContainer and getContainer(category) ~= nil
     local getRecipe = Auctionator.Shopping.GetRecipeSuggestion
     self.isRecipeSearch = getRecipe and getRecipe(category) ~= nil
     local getGear = Auctionator.Shopping.GetGearSuggestion
@@ -94,11 +96,11 @@ function AuctionatorShoppingTabDataProviderMixin:ReceiveEvent(eventName, eventDa
     local getVendor = Auctionator.Shopping.GetVendorSuggestion
     local vendor = getVendor and getVendor(category)
     self.isVendorSearch = vendor ~= nil
-    self.isItemSearch = category ~= nil and not self.isRecipeSearch and not self.isGearSearch and not self.isVendorSearch
+    self.isItemSearch = category ~= nil and not self.isRecipeSearch and not self.isGearSearch and not self.isVendorSearch and not self.isContainerSearch
     self.isVendorTradeGoods = vendor and vendor.classID == Enum.ItemClass.Tradegoods
     self.showFoodStatValue = category == "Foods"
     self.groupByStat = self.isRecipeSearch or category == "Foods" or category == "Elixirs" or category == "Potions" or category == "Burst"
-    if self.isGearSearch or self.isVendorSearch or self.isRecipeSearch then
+    if self.isGearSearch or self.isVendorSearch or self.isRecipeSearch or self.isContainerSearch then
       if not self.sortBeforeSpecialSearch then
         self.sortBeforeSpecialSearch = {
           key = self.presetSort.key,
@@ -106,8 +108,8 @@ function AuctionatorShoppingTabDataProviderMixin:ReceiveEvent(eventName, eventDa
           usingDefaultGroupedSort = self.usingDefaultGroupedSort,
         }
       end
-      local direction = (self.isGearSearch or self.isRecipeSearch) and Auctionator.Constants.SORT.ASCENDING or Auctionator.Constants.SORT.DESCENDING
-      self:SetPresetSort(self.isRecipeSearch and "minPrice" or "value", direction)
+      local direction = (self.isGearSearch or self.isRecipeSearch or self.isContainerSearch) and Auctionator.Constants.SORT.ASCENDING or Auctionator.Constants.SORT.DESCENDING
+      self:SetPresetSort((self.isRecipeSearch or self.isContainerSearch) and "minPrice" or "value", direction)
     else
       if self.sortBeforeSpecialSearch then
         local previous = self.sortBeforeSpecialSearch
@@ -190,7 +192,7 @@ end
 
 function AuctionatorShoppingTabDataProviderMixin:ProcessItemKey(entry, itemKeyInfo)
   AuctionatorItemKeyLoadingMixin.ProcessItemKey(self, entry, itemKeyInfo)
-  if self.isRecipeSearch or entry.gearUpgradePercent ~= nil or entry.vendorProfit ~= nil then
+  if self.isRecipeSearch or self.isContainerSearch or entry.gearUpgradePercent ~= nil or entry.vendorProfit ~= nil then
     return
   end
 
@@ -279,7 +281,7 @@ function AuctionatorShoppingTabDataProviderMixin:UseDefaultGroupedSort()
 end
 
 function AuctionatorShoppingTabDataProviderMixin:ClearSort()
-  if self.isRecipeSearch then
+  if self.isRecipeSearch or self.isContainerSearch then
     self:SetPresetSort("minPrice", Auctionator.Constants.SORT.ASCENDING)
     self:Sort(self.presetSort.key, self.presetSort.direction)
   elseif self.isGearSearch or self.isVendorSearch then
@@ -422,7 +424,7 @@ local vendorTradeGoodsColumnHideStates = CopyTable(vendorColumnHideStates)
 vendorTradeGoodsColumnHideStates[AUCTIONATOR_L_RESULTS_AVAILABLE_COLUMN] = false
 
 function AuctionatorShoppingTabDataProviderMixin:CanCustomiseColumns()
-  return not self.isVendorSearch and not self.isGearSearch and not self.isItemSearch and not self.isRecipeSearch
+  return not self.isVendorSearch and not self.isGearSearch and not self.isItemSearch and not self.isRecipeSearch and not self.isContainerSearch
 end
 
 function AuctionatorShoppingTabDataProviderMixin:GetColumnWidth(column)
@@ -435,7 +437,7 @@ end
 function AuctionatorShoppingTabDataProviderMixin:GetColumnHideStates()
   if self.isVendorSearch then
     return self.isVendorTradeGoods and vendorTradeGoodsColumnHideStates or vendorColumnHideStates
-  elseif self.isGearSearch then
+  elseif self.isGearSearch or self.isContainerSearch then
     return vendorColumnHideStates
   elseif self.isItemSearch then
     return itemColumnHideStates
