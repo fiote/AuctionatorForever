@@ -196,6 +196,9 @@ AUCTIONATOR_LOCALES.enUS = function()
   L["BID_EXISTING_ON_OWNED_AUCTION"] = "Someone has bid on this auction so cancelling will cost you your deposit and:"
 
   L["FETCHING_ITEM_INFO"] = "Fetching item info..."
+  L["GEAR_SEARCH_START"] = "%s searching..."
+  L["GEAR_SEARCH_FILTERING"] = "%s returned %d results. Filtering..."
+  L["GEAR_SEARCH_FINISHED"] = "%s: %d suitable items found."
   L["LIST_SEARCH_START"] = "Searching for items in %s..."
   L["LIST_SEARCH_STATUS"] = "Search for item %s/%s in\\n %s"
   L["RESULTS_PRICE_COLUMN"] = "Price"

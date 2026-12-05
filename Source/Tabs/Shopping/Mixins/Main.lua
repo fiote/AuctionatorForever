@@ -75,6 +75,7 @@ function AuctionatorShoppingTabFrameMixin:DoSearch(terms, options)
       category = options.suggestedCategory,
       listName = options.suggestedListName,
       gearScale = options.gearScale,
+      isGear = options.gearList ~= nil,
     }
   end
   self.lastPreventedRowRetried = nil
@@ -93,8 +94,8 @@ function AuctionatorShoppingTabFrameMixin:DoSearch(terms, options)
     :RegisterSource(self, "AuctionatorShoppingTabFrameMixin")
     :Fire(self, Auctionator.Shopping.Tab.Events.SearchStart, terms, options and options.suggestedCategory)
     :UnregisterSource(self)
-  self.SearchProvider:Search(terms, options or {})
   self:StartSpinner()
+  self.SearchProvider:Search(terms, options or {})
 end
 
 function AuctionatorShoppingTabFrameMixin:SearchShoppingList(list)
@@ -371,6 +372,7 @@ end
 
 
 function AuctionatorShoppingTabFrameMixin:StopSearch()
+  self.gearSearchStatusSequence = (self.gearSearchStatusSequence or 0) + 1
   self.searchRunning = false
   local suggestedSearch = self.suggestedSearch
   if suggestedSearch then
@@ -385,7 +387,11 @@ end
 function AuctionatorShoppingTabFrameMixin:StartSpinner()
   self.ListsContainer.SpinnerAnim:Play()
   self.ListsContainer.LoadingSpinner:Show()
-  self.ListsContainer.ResultsText:SetText(Auctionator.Locales.Apply("LIST_SEARCH_START", self:GetAppropriateListSearchName()))
+  local search = self.suggestedSearch
+  local message = search and search.isGear
+    and Auctionator.Locales.Apply("GEAR_SEARCH_START", search.listName)
+    or Auctionator.Locales.Apply("LIST_SEARCH_START", self:GetAppropriateListSearchName())
+  self.ListsContainer.ResultsText:SetText(message)
   self.ListsContainer.ResultsText:Show()
 end
 
@@ -516,11 +522,32 @@ function AuctionatorShoppingTabFrameMixin:SetupSearchProvider()
         if self.suggestedSearch == suggestedSearch then
           self.suggestedSearch = nil
           FinishSearch(filteredResults)
+          if suggestedSearch.isGear and not suggestedSearch.cancelled then
+            local sequence = self.gearSearchStatusSequence
+            self.ListsContainer.ResultsText:SetText(Auctionator.Locales.Apply(
+              "GEAR_SEARCH_FINISHED", suggestedSearch.listName, #filteredResults))
+            self.ListsContainer.ResultsText:Show()
+            C_Timer.After(4, function()
+              if self.gearSearchStatusSequence == sequence then
+                self.ListsContainer.ResultsText:Hide()
+              end
+            end)
+          end
         end
       end
       if suggestedSearch.cancelled then
         suggestedSearch.finish({})
       else
+        if suggestedSearch.isGear then
+          local count = 0
+          for _, result in ipairs(results) do
+            if result.itemKey and (result.totalQuantity or 0) > 0 then
+              count = count + 1
+            end
+          end
+          self.ListsContainer.ResultsText:SetText(Auctionator.Locales.Apply(
+            "GEAR_SEARCH_FILTERING", suggestedSearch.listName, count))
+        end
         Auctionator.Shopping.FilterSuggestedSearchResults(
           suggestedSearch.category, results, suggestedSearch.finish, suggestedSearch.gearScale)
       end
