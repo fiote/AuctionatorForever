@@ -372,7 +372,6 @@ end
 
 
 function AuctionatorShoppingTabFrameMixin:StopSearch()
-  self.gearSearchStatusSequence = (self.gearSearchStatusSequence or 0) + 1
   self.searchRunning = false
   local suggestedSearch = self.suggestedSearch
   if suggestedSearch then
@@ -388,11 +387,13 @@ function AuctionatorShoppingTabFrameMixin:StartSpinner()
   self.ListsContainer.SpinnerAnim:Play()
   self.ListsContainer.LoadingSpinner:Show()
   local search = self.suggestedSearch
-  local message = search and search.isGear
-    and Auctionator.Locales.Apply("GEAR_SEARCH_START", search.listName)
-    or Auctionator.Locales.Apply("LIST_SEARCH_START", self:GetAppropriateListSearchName())
-  self.ListsContainer.ResultsText:SetText(message)
-  self.ListsContainer.ResultsText:Show()
+  if search and search.isGear then
+    self.ListsContainer.ResultsText:Hide()
+    Auctionator.Utilities.Message(Auctionator.Locales.Apply("GEAR_SEARCH_START", search.listName))
+  else
+    self.ListsContainer.ResultsText:SetText(Auctionator.Locales.Apply("LIST_SEARCH_START", self:GetAppropriateListSearchName()))
+    self.ListsContainer.ResultsText:Show()
+  end
 end
 
 function AuctionatorShoppingTabFrameMixin:CloseAnyDialogs()
@@ -523,15 +524,17 @@ function AuctionatorShoppingTabFrameMixin:SetupSearchProvider()
           self.suggestedSearch = nil
           FinishSearch(filteredResults)
           if suggestedSearch.isGear and not suggestedSearch.cancelled then
-            local sequence = self.gearSearchStatusSequence
-            self.ListsContainer.ResultsText:SetText(Auctionator.Locales.Apply(
-              "GEAR_SEARCH_FINISHED", suggestedSearch.listName, #filteredResults))
-            self.ListsContainer.ResultsText:Show()
-            C_Timer.After(4, function()
-              if self.gearSearchStatusSequence == sequence then
-                self.ListsContainer.ResultsText:Hide()
+            local minScore, maxScore
+            for _, result in ipairs(filteredResults) do
+              local score = result.gearScore
+              if type(score) == "number" then
+                minScore = minScore and math.min(minScore, score) or score
+                maxScore = maxScore and math.max(maxScore, score) or score
               end
-            end)
+            end
+            local range = minScore and ("%.1f ~ %.1f"):format(minScore, maxScore) or "N/A"
+            Auctionator.Utilities.Message(Auctionator.Locales.Apply(
+              "GEAR_SEARCH_FINISHED", suggestedSearch.listName, #filteredResults, range))
           end
         end
       end
@@ -545,8 +548,11 @@ function AuctionatorShoppingTabFrameMixin:SetupSearchProvider()
               count = count + 1
             end
           end
-          self.ListsContainer.ResultsText:SetText(Auctionator.Locales.Apply(
-            "GEAR_SEARCH_FILTERING", suggestedSearch.listName, count))
+          Auctionator.Utilities.Message(("%s results before upgrade filtering: %d rows, %d with item and quantity."):format(
+            suggestedSearch.listName, #results, count))
+          local equippedScores = Auctionator.Shopping.GetEquippedGearScores(suggestedSearch.category, suggestedSearch.gearScale)
+          Auctionator.Utilities.Message(Auctionator.Locales.Apply(
+            "GEAR_SEARCH_FILTERING", suggestedSearch.listName, count, equippedScores))
         end
         Auctionator.Shopping.FilterSuggestedSearchResults(
           suggestedSearch.category, results, suggestedSearch.finish, suggestedSearch.gearScale)

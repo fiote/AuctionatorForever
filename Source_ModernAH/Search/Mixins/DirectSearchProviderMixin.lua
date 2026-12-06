@@ -36,6 +36,13 @@ function AuctionatorDirectSearchProviderMixin:CreateSearchTerm(term, config)
   local parsed = Auctionator.Search.SplitAdvancedSearch(term)
   local filters = GetQualityFilters(parsed.quality)
   if config and config.usableOnly and Enum.AuctionHouseFilter.UsableOnly then
+    if parsed.quality == nil then
+      for quality = 0, 6 do
+        if QUALITY_TO_FILTER[quality] ~= nil then
+          table.insert(filters, QUALITY_TO_FILTER[quality])
+        end
+      end
+    end
     table.insert(filters, Enum.AuctionHouseFilter.UsableOnly)
   end
 
@@ -65,6 +72,7 @@ function AuctionatorDirectSearchProviderMixin:CreateSearchTerm(term, config)
       expansion = parsed.expansion,
       tier = parsed.tier,
     },
+    gearSearchName = config and config.gearList and config.gearList:GetName() or nil,
     resultMetadata = {
       quantity = parsed.quantity,
       searchTerm = term,
@@ -77,6 +85,23 @@ function AuctionatorDirectSearchProviderMixin:GetSearchProvider()
 
   --Run the query, and save extra filter data for processing
   return function(searchTerm)
+    self.gearSearchName = searchTerm.gearSearchName
+    self.gearSearchRawCount = 0
+    self.gearSearchPassedCount = 0
+    if self.gearSearchName then
+      local query = searchTerm.query
+      local classes, filters = {}, {}
+      for _, filter in ipairs(query.itemClassFilters or {}) do
+        table.insert(classes, ("class=%s subclass=%s inventory=%s"):format(
+          tostring(filter.classID), tostring(filter.subClassID), tostring(filter.inventoryType)))
+      end
+      for _, filter in ipairs(query.filters or {}) do
+        table.insert(filters, tostring(filter))
+      end
+      Auctionator.Utilities.Message(("%s query: text=%q level=%s-%s filters=[%s] types=[%s]"):format(
+        self.gearSearchName, query.searchString or "", tostring(query.minLevel), tostring(query.maxLevel),
+        table.concat(filters, ","), table.concat(classes, "; ")))
+    end
     Auctionator.AH.SendBrowseQuery(searchTerm.query)
     self.currentFilter = searchTerm.extraFilters
     self.resultMetadata = searchTerm.resultMetadata
@@ -103,6 +128,9 @@ function AuctionatorDirectSearchProviderMixin:OnSearchEventReceived(eventName, .
   elseif eventName == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
     self:ProcessSearchResults(...)
   elseif eventName == "AUCTION_HOUSE_BROWSE_FAILURE" then
+    if self.gearSearchName then
+      Auctionator.Utilities.Message(self.gearSearchName .. " browse query failed.")
+    end
     AuctionHouseFrame.BrowseResultsFrame.ItemList:SetCustomError(
       RED_FONT_COLOR:WrapTextInColorCode(ERR_AUCTION_DATABASE_ERROR)
     )
@@ -117,6 +145,12 @@ end
 function AuctionatorDirectSearchProviderMixin:ProcessSearchResults(addedResults)
   Auctionator.Debug.Message("AuctionatorDirectSearchProviderMixin:ProcessSearchResults()")
   
+  if self.gearSearchName then
+    self.gearSearchRawCount = self.gearSearchRawCount + #addedResults
+    Auctionator.Utilities.Message(("%s AH batch: %d results; full=%s; raw total=%d"):format(
+      self.gearSearchName, #addedResults, tostring(Auctionator.AH.HasFullBrowseResults()), self.gearSearchRawCount))
+  end
+
   if not self.registeredForEvents then
     self.registeredForEvents = true
     Auctionator.EventBus:Register(self, INTERNAL_SEARCH_EVENTS)
@@ -147,7 +181,14 @@ end
 function AuctionatorDirectSearchProviderMixin:ReceiveEvent(eventName, results)
   if eventName == Auctionator.Search.Events.SearchResultsReady then
     self.waiting = self.waiting - 1
+    if self.gearSearchName then
+      self.gearSearchPassedCount = self.gearSearchPassedCount + #results
+    end
     if self:HasCompleteTermResults() then
+      if self.gearSearchName then
+        Auctionator.Utilities.Message(("%s initial filters: %d of %d results passed."):format(
+          self.gearSearchName, self.gearSearchPassedCount, self.gearSearchRawCount))
+      end
       self.registeredForEvents = false
       Auctionator.EventBus:Unregister(self, INTERNAL_SEARCH_EVENTS)
     end

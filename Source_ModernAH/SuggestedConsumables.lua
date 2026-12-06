@@ -464,6 +464,16 @@ for order, gear in ipairs(gearSlots) do
   gearByCategory["Gear" .. gear.name:gsub(" ", "")] = gear
 end
 
+local _, playerClass = UnitClass("player")
+if playerClass == "MAGE" or playerClass == "PRIEST" or playerClass == "WARLOCK" then
+  gearByCategory.GearRanged = {
+    name = "Wands",
+    slots = { INVSLOT_RANGED },
+    filters = { GearFilter(weaponClass, nil, Enum.ItemWeaponSubclass.Wand) },
+    order = gearByCategory.GearRanged.order,
+  }
+end
+
 function Auctionator.Shopping.GetGearSuggestion(category)
   return gearByCategory[category]
 end
@@ -794,6 +804,25 @@ function Auctionator.Shopping.GetSuggestedSearchFilters(category)
   end
 end
 
+function Auctionator.Shopping.GetEquippedGearScores(category, scale)
+  local gear = gearByCategory[category]
+  local upgrades = Poise and Poise.Upgrades
+  local scales = Poise and Poise.Scales
+  if not gear or not upgrades or not upgrades.Check then
+    return "N/A"
+  end
+
+  scale = scale or (scales and scales.Main and scales:Main())
+  local scores = {}
+  for _, slot in ipairs(gear.slots) do
+    local link = GetInventoryItemLink("player", slot)
+    local verdict = link and upgrades:Check(link, scale)
+    local score = not link and 0 or (type(verdict) == "table" and ((verdict.byHand and verdict.byHand[slot]) or verdict.score))
+    table.insert(scores, type(score) == "number" and ("%.1f"):format(score) or "N/A")
+  end
+  return table.concat(scores, "/")
+end
+
 local function FilterGearUpgrades(gear, rows, callback, scale)
   local upgrades = Poise and Poise.Upgrades
   if not upgrades or not upgrades.Check then
@@ -809,6 +838,8 @@ local function FilterGearUpgrades(gear, rows, callback, scale)
     eligibleSlots[slot] = true
   end
   local pending, accepted = {}, {}
+  local diagnostics = { checked = 0, unusable = 0, notUpgrade = 0, wrongSlot = 0, invalid = 0 }
+  local minScore, maxScore
   for index, row in ipairs(rows) do
     if row.itemKey and (row.totalQuantity or 0) > 0 then
       pending[index] = row
@@ -833,9 +864,27 @@ local function FilterGearUpgrades(gear, rows, callback, scale)
       end
       if verdict ~= nil then
         pending[index] = nil
+        diagnostics.checked = diagnostics.checked + 1
+        if type(verdict) ~= "table" then
+          diagnostics.invalid = diagnostics.invalid + 1
+        else
+          local score = (verdict.byHand and verdict.byHand[verdict.slot]) or verdict.score
+          if type(score) == "number" then
+            minScore = minScore and math.min(minScore, score) or score
+            maxScore = maxScore and math.max(maxScore, score) or score
+          end
+          if not verdict.usable then
+            diagnostics.unusable = diagnostics.unusable + 1
+          elseif not verdict.upgrade then
+            diagnostics.notUpgrade = diagnostics.notUpgrade + 1
+          elseif not eligibleSlots[verdict.slot] then
+            diagnostics.wrongSlot = diagnostics.wrongSlot + 1
+          end
+        end
         if type(verdict) == "table" and verdict.usable and verdict.upgrade and eligibleSlots[verdict.slot] then
           row.itemLink = link
           row.gearUpgradePercent = verdict.gain or false
+          row.gearScore = (verdict.byHand and verdict.byHand[verdict.slot]) or verdict.score
           if not verdict.gain and upgrades.GainText then
             row.gearUpgradeText = upgrades.GainText(verdict, true)
           end
@@ -851,6 +900,13 @@ local function FilterGearUpgrades(gear, rows, callback, scale)
       return
     end
 
+    local unresolved = 0
+    for _ in pairs(pending) do
+      unresolved = unresolved + 1
+    end
+    local range = minScore and ("%.1f ~ %.1f"):format(minScore, maxScore) or "N/A"
+    Auctionator.Utilities.Message(("[Gear] %s Poise: checked=%d, unusable=%d, not upgrade=%d, wrong slot=%d, invalid=%d, unresolved=%d, scores=%s"):format(
+      gear.name, diagnostics.checked, diagnostics.unusable, diagnostics.notUpgrade, diagnostics.wrongSlot, diagnostics.invalid, unresolved, range))
     local results = {}
     for index = 1, #rows do
       if accepted[index] then

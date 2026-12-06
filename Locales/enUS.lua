@@ -197,8 +197,8 @@ AUCTIONATOR_LOCALES.enUS = function()
 
   L["FETCHING_ITEM_INFO"] = "Fetching item info..."
   L["GEAR_SEARCH_START"] = "%s searching..."
-  L["GEAR_SEARCH_FILTERING"] = "%s returned %d results. Filtering..."
-  L["GEAR_SEARCH_FINISHED"] = "%s: %d suitable items found."
+  L["GEAR_SEARCH_FILTERING"] = "%s returned %d results. Filtering (%s+)..."
+  L["GEAR_SEARCH_FINISHED"] = "%s: %d suitable items found (%s)."
   L["LIST_SEARCH_START"] = "Searching for items in %s..."
   L["LIST_SEARCH_STATUS"] = "Search for item %s/%s in\\n %s"
   L["RESULTS_PRICE_COLUMN"] = "Price"
