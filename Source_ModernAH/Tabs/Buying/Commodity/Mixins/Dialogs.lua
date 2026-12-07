@@ -34,6 +34,7 @@ end
 function AuctionatorBuyCommodityFinalConfirmationDialogMixin:SetDetails(details)
   self.itemID = details.itemID
   self.quantity = details.quantity
+  self.totalPrice = details.total
   self.PurchaseDetails:SetText(details.prefix .. AUCTIONATOR_L_CONFIRM_PURCHASE_OF_X_FOR_X
     :format(Auctionator.Utilities.CreateCountString(details.quantity),
       GetMoneyString(details.total, true)) .. "\n\n" ..
@@ -44,6 +45,11 @@ function AuctionatorBuyCommodityFinalConfirmationDialogMixin:SetDetails(details)
 end
 
 function AuctionatorBuyCommodityFinalConfirmationDialogMixin:ConfirmPurchase()
+  local allowed = Auctionator.Shopping.IsCapitalVendorPurchaseAllowed
+  if allowed and not allowed(self.itemID, self.totalPrice, self.quantity, true) then
+    self:Hide()
+    return
+  end
   C_AuctionHouse.ConfirmCommoditiesPurchase(self.itemID, self.quantity)
   self.purchasePending = false
   self:Hide()
@@ -61,6 +67,7 @@ end
 function AuctionatorBuyCommodityQuantityCheckConfirmationDialogMixin:SetDetails(details)
   self.itemID = details.itemID
   self.quantity = details.quantity
+  self.totalPrice = details.total
   self.PurchaseDetails:SetText(
     details.prefix ..
     details.message:format(GetMoneyString(details.total, true), GetMoneyString(details.unitPrice, true))
@@ -75,6 +82,11 @@ end
 
 function AuctionatorBuyCommodityQuantityCheckConfirmationDialogMixin:ConfirmPurchase()
   if tonumber(self.QuantityInput:GetText()) == self.quantity then
+    local allowed = Auctionator.Shopping.IsCapitalVendorPurchaseAllowed
+    if allowed and not allowed(self.itemID, self.totalPrice, self.quantity, true) then
+      self:Hide()
+      return
+    end
     C_AuctionHouse.ConfirmCommoditiesPurchase(self.itemID, self.quantity)
     self.purchasePending = false
     self:Hide()

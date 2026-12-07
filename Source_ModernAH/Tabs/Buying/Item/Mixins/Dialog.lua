@@ -9,12 +9,16 @@ end
 function AuctionatorBuyItemDialogMixin:Reset()
   self.auctionID = nil
   self.price = nil
+  self.itemID = nil
+  self.quantity = nil
 end
 
 function AuctionatorBuyItemDialogMixin:ReceiveEvent(eventName, rowData)
   self.PurchaseDetails:SetText(AUCTIONATOR_L_PAYING_X:format(GetMoneyString(rowData.price, true)))
   self.price = rowData.price
   self.auctionID = rowData.auctionID
+  self.itemID = C_Item.GetItemInfoInstant(rowData.itemLink)
+  self.quantity = rowData.quantity or 1
 
   if rowData.itemLink:match("battlepet") then
     local speciesID, _, breedQuality = BattlePetToolTip_UnpackBattlePetLink(rowData.itemLink)
@@ -34,7 +38,8 @@ function AuctionatorBuyItemDialogMixin:ReceiveEvent(eventName, rowData)
 end
 
 function AuctionatorBuyItemDialogMixin:BuyClicked()
-  if self.auctionID and self.price then
+  local allowed = Auctionator.Shopping.IsCapitalVendorPurchaseAllowed
+  if self.auctionID and self.price and (not allowed or allowed(self.itemID, self.price, self.quantity, true)) then
     C_AuctionHouse.PlaceBid(self.auctionID, self.price)
   end
   self:Hide()

@@ -59,7 +59,7 @@ local function GetSearchTermQuantity(searchTerm)
   return 1
 end
 
-function AuctionatorShoppingTabFrameMixin:DoSearch(terms, options)
+function AuctionatorShoppingTabFrameMixin:DoSearch(terms, options, listName)
   if #terms == 0 then
     return
   end
@@ -92,7 +92,7 @@ function AuctionatorShoppingTabFrameMixin:DoSearch(terms, options)
   self.searchRunning = true
   Auctionator.EventBus
     :RegisterSource(self, "AuctionatorShoppingTabFrameMixin")
-    :Fire(self, Auctionator.Shopping.Tab.Events.SearchStart, terms, options and options.suggestedCategory)
+    :Fire(self, Auctionator.Shopping.Tab.Events.SearchStart, terms, options and options.suggestedCategory, listName)
     :UnregisterSource(self)
   self:StartSpinner()
   self.SearchProvider:Search(terms, options or {})
@@ -123,7 +123,7 @@ function AuctionatorShoppingTabFrameMixin:SearchShoppingList(list)
       gearScale = gearScale or nil,
     })
   else
-    self:DoSearch(list:GetAllItems())
+    self:DoSearch(list:GetAllItems(), nil, list:GetName())
   end
 end
 
@@ -585,7 +585,7 @@ function AuctionatorShoppingTabFrameMixin:SetupListsContainer()
   end)
   self.ListsContainer:SetOnSearchTermClicked(function(list, searchTerm, index)
     self.singleSearch = true
-    self:DoSearch({searchTerm})
+    self:DoSearch({searchTerm}, nil, list:GetName())
     self.SearchOptions:SetSearchTerm(searchTerm)
     self.ListsContainer:TemporarilySelectSearchTerm(index)
   end)
@@ -738,7 +738,9 @@ function AuctionatorShoppingTabFrameMixin:GetNextAutoBuyItemAuction(purchaseStat
        rowData.price ~= nil and
        (purchaseState.maxPrice == nil or rowData.price <= purchaseState.maxPrice) and
        rowData.quantity > 0 and
-       rowData.quantity <= purchaseState.remainingQuantity then
+       rowData.quantity <= purchaseState.remainingQuantity and
+       (not Auctionator.Shopping.IsCapitalVendorPurchaseAllowed or
+         Auctionator.Shopping.IsCapitalVendorPurchaseAllowed(purchaseState.itemKey.itemID, rowData.price, rowData.quantity)) then
       return rowData
     end
   end
@@ -913,7 +915,9 @@ function AuctionatorShoppingTabFrameMixin:SmartBuyNextRow()
   scrollBox:ForEachFrame(function(frame)
     if not normalRowFound and frame.rowData then
       -- Check if this is a commodity and not yet purchased, and not a prevented purchase
-      if not frame.rowData.purchased and not frame.rowData.preventedPurchase then
+      if not frame.rowData.purchased and not frame.rowData.preventedPurchase and
+          (not Auctionator.Shopping.IsCapitalVendorPurchaseAllowed or
+            Auctionator.Shopping.IsCapitalVendorPurchaseAllowed(frame.rowData.itemKey.itemID, frame.rowData.minPrice, 1)) then
         local itemKeyInfo = C_AuctionHouse.GetItemKeyInfo(frame.rowData.itemKey)
         if itemKeyInfo and itemKeyInfo.isCommodity then
           normalRowFound = true
@@ -945,7 +949,9 @@ function AuctionatorShoppingTabFrameMixin:TryBuyNextPreventedRow()
 
   -- First pass: find a prevented row that we haven't tried yet (or after the last one we tried)
   scrollBox:ForEachFrame(function(frame)
-    if not foundNextPrevented and frame.rowData and frame.rowData.preventedPurchase then
+    if not foundNextPrevented and frame.rowData and frame.rowData.preventedPurchase and
+        (not Auctionator.Shopping.IsCapitalVendorPurchaseAllowed or
+          Auctionator.Shopping.IsCapitalVendorPurchaseAllowed(frame.rowData.itemKey.itemID, frame.rowData.minPrice, 1)) then
       -- Skip the one we just tried to cycle to the next
       if self.lastPreventedRowRetried ~= frame.rowData then
         foundNextPrevented = true

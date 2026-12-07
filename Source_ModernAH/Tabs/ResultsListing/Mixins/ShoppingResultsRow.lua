@@ -114,6 +114,10 @@ function ResetAutoBuyFlowState()
 end
 
 function PurchaseCommodity(rowData, itemID, quantity, price)
+  local allowed = Auctionator.Shopping.IsCapitalVendorPurchaseAllowed
+  if allowed and not allowed(itemID, price * quantity, quantity, true) then
+    return false
+  end
   local itemName, itemLink = C_Item.GetItemInfo(itemID)
 
   fprint('=====================================')
@@ -139,6 +143,11 @@ function PurchaseCommodity(rowData, itemID, quantity, price)
 end
 
 function StartOneClickFlow(data)
+  local allowed = Auctionator.Shopping.IsCapitalVendorPurchaseAllowed
+  if allowed and not allowed(data.itemID, data.unitPrice * data.quantity, data.quantity, true) then
+    toretry = nil
+    return
+  end
   purchasing = {
     rowData = data.rowData,
     itemID = data.itemID,
@@ -205,6 +214,14 @@ local function OnCommodityPriceUpdatedEvent(self, event, newUnitPrice, newTotalP
 
   if not purchasing then
     fprint('... not purchasing')
+    return
+  end
+
+  local allowed = Auctionator.Shopping.IsCapitalVendorPurchaseAllowed
+  if allowed and (not allowed(purchasing.itemID, newTotalPrice, purchasing.quantity, true)
+      or not allowed(purchasing.itemID, newUnitPrice, 1, true)) then
+    C_AuctionHouse.CancelCommoditiesPurchase()
+    FailCommodityPurchase("NPC price")
     return
   end
 

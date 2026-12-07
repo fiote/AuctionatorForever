@@ -206,7 +206,17 @@ function AuctionatorBuyCommodityFrameTemplateMixin:UpdateView()
     self.DetailsContainer.UnitPriceText:SetText(GetMoneyString(unitPrice, true))
     self.DetailsContainer.TotalPriceText:SetText(GetMoneyString(total, true))
 
-    self.DetailsContainer.BuyButton:SetEnabled(total <= GetMoney())
+    local allowed = Auctionator.Shopping.IsCapitalVendorPurchaseAllowed
+    local vendorAllowed = not allowed or allowed(self.expectedItemID, total, self.selectedQuantity)
+    if vendorAllowed and allowed then
+      for _, result in ipairs(self.results) do
+        if result.selected and not allowed(self.expectedItemID, result.price, 1) then
+          vendorAllowed = false
+          break
+        end
+      end
+    end
+    self.DetailsContainer.BuyButton:SetEnabled(total <= GetMoney() and vendorAllowed)
 
   else
     self.DetailsContainer.UnitPriceText:SetText("")
@@ -235,6 +245,18 @@ function AuctionatorBuyCommodityFrameTemplateMixin:BuyClicked()
 end
 
 function AuctionatorBuyCommodityFrameTemplateMixin:ForceStartPurchase()
+  local allowed = Auctionator.Shopping.IsCapitalVendorPurchaseAllowed
+  local _, total = self:GetPrices()
+  if allowed then
+    if not allowed(self.expectedItemID, total, self.selectedQuantity, true) then
+      return
+    end
+    for _, result in ipairs(self.results) do
+      if result.selected and not allowed(self.expectedItemID, result.price, 1, true) then
+        return
+      end
+    end
+  end
   self.waitingForPurchase = true
   FrameUtil.RegisterFrameForEvents(self, PURCHASE_EVENTS)
   C_AuctionHouse.StartCommoditiesPurchase(self.expectedItemID, self.selectedQuantity)
@@ -253,6 +275,14 @@ local function GetMedianUnit(quantity, results)
 end
 
 function AuctionatorBuyCommodityFrameTemplateMixin:CheckPurchase(newUnitPrice, newTotalPrice)
+  local allowed = Auctionator.Shopping.IsCapitalVendorPurchaseAllowed
+  if allowed and (not allowed(self.expectedItemID, newTotalPrice, self.selectedQuantity, true)
+      or not allowed(self.expectedItemID, newUnitPrice, 1, true)) then
+    FrameUtil.UnregisterFrameForEvents(self, PURCHASE_EVENTS)
+    self.waitingForPurchase = false
+    C_AuctionHouse.CancelCommoditiesPurchase()
+    return
+  end
   local originalUnitPrice = self:GetPrices()
 
   local prefix = ""

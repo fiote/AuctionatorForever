@@ -86,7 +86,8 @@ end
 
 function AuctionatorShoppingTabDataProviderMixin:ReceiveEvent(eventName, eventData, ...)
   if eventName == Auctionator.Shopping.Tab.Events.SearchStart then
-    local category = ...
+    local category, listName = ...
+    self.isDaylightCraftingSearch = listName == "DaylightUI: Crafting list"
     local getContainer = Auctionator.Shopping.GetContainerSuggestion
     self.isContainerSearch = getContainer and getContainer(category) ~= nil
     local getRecipe = Auctionator.Shopping.GetRecipeSuggestion
@@ -423,8 +424,11 @@ recipeColumnHideStates[AUCTIONATOR_L_RESULTS_VALUE_COLUMN] = true
 local vendorTradeGoodsColumnHideStates = CopyTable(vendorColumnHideStates)
 vendorTradeGoodsColumnHideStates[AUCTIONATOR_L_RESULTS_AVAILABLE_COLUMN] = false
 
+local craftingColumnHideStates = CopyTable(vendorTradeGoodsColumnHideStates)
+craftingColumnHideStates[AUCTIONATOR_L_RESULTS_VALUE_COLUMN] = true
+
 function AuctionatorShoppingTabDataProviderMixin:CanCustomiseColumns()
-  return not self.isVendorSearch and not self.isGearSearch and not self.isItemSearch and not self.isRecipeSearch and not self.isContainerSearch
+  return not self.isVendorSearch and not self.isGearSearch and not self.isItemSearch and not self.isRecipeSearch and not self.isContainerSearch and not self.isDaylightCraftingSearch
 end
 
 function AuctionatorShoppingTabDataProviderMixin:GetColumnWidth(column)
@@ -435,7 +439,9 @@ function AuctionatorShoppingTabDataProviderMixin:GetColumnWidth(column)
 end
 
 function AuctionatorShoppingTabDataProviderMixin:GetColumnHideStates()
-  if self.isVendorSearch then
+  if self.isDaylightCraftingSearch then
+    return craftingColumnHideStates
+  elseif self.isVendorSearch then
     return self.isVendorTradeGoods and vendorTradeGoodsColumnHideStates or vendorColumnHideStates
   elseif self.isGearSearch or self.isContainerSearch then
     return vendorColumnHideStates

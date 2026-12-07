@@ -49,3 +49,4 @@ Source_LegacyAH\Manifest.xml [AllowLoadGameType vanilla, tbc, wrath]
 
 Source_TBC\Constants\Main.lua [AllowLoadGameType tbc, wrath]
 Source_Forever\Constants.lua [AllowLoadGameType camelot][ExcludeLoadGameType classic, standard]
+Source_Forever\CapitalVendors.lua [AllowLoadGameType camelot][ExcludeLoadGameType classic, standard]

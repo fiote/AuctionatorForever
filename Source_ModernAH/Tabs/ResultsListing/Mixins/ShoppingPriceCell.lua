@@ -41,7 +41,17 @@ function AuctionatorShoppingPriceCellTemplateMixin:Populate(rowData, index)
   end
   if amount ~= nil then
     local sign = amount < 0 and "-" or ""
-    self.text:SetText(sign .. Auctionator.Utilities.CreatePaddedMoneyString(math.abs(amount), false, false, true))
+    local text = sign .. Auctionator.Utilities.CreatePaddedMoneyString(math.abs(amount), false, false, true)
+    local getVendorPrice = Auctionator.Shopping.GetCapitalVendorPrice
+    local itemID = rowData.itemKey and rowData.itemKey.itemID
+    local vendorPrice = not self.isValueColumn and getVendorPrice and itemID and getVendorPrice(itemID)
+    if vendorPrice and vendorPrice > 0 then
+      local color = amount >= vendorPrice * 1.5 and "ffc060ff"
+        or amount >= vendorPrice * 1.25 and "ffff4040"
+        or "ffff8c00"
+      text = "|c" .. color .. text .. "|r"
+    end
+    self.text:SetText(text)
   else
     self.text:SetText("")
   end
