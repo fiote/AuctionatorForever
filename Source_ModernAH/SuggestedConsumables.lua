@@ -838,7 +838,8 @@ local function FilterGearUpgrades(gear, rows, callback, scale)
     eligibleSlots[slot] = true
   end
   local pending, accepted = {}, {}
-  local diagnostics = { checked = 0, unusable = 0, notUpgrade = 0, wrongSlot = 0, invalid = 0 }
+  local minimumUpgrade = math.max(1, 61 - UnitLevel("player"))
+  local diagnostics = { checked = 0, unusable = 0, notUpgrade = 0, wrongSlot = 0, belowMinimum = 0, invalid = 0 }
   local minScore, maxScore
   for index, row in ipairs(rows) do
     if row.itemKey and (row.totalQuantity or 0) > 0 then
@@ -879,9 +880,12 @@ local function FilterGearUpgrades(gear, rows, callback, scale)
             diagnostics.notUpgrade = diagnostics.notUpgrade + 1
           elseif not eligibleSlots[verdict.slot] then
             diagnostics.wrongSlot = diagnostics.wrongSlot + 1
+          elseif type(verdict.gain) ~= "number" or verdict.gain < minimumUpgrade then
+            diagnostics.belowMinimum = diagnostics.belowMinimum + 1
           end
         end
-        if type(verdict) == "table" and verdict.usable and verdict.upgrade and eligibleSlots[verdict.slot] then
+        if type(verdict) == "table" and verdict.usable and verdict.upgrade and eligibleSlots[verdict.slot]
+            and type(verdict.gain) == "number" and verdict.gain >= minimumUpgrade then
           row.itemLink = link
           row.gearUpgradePercent = verdict.gain or false
           row.gearScore = (verdict.byHand and verdict.byHand[verdict.slot]) or verdict.score
@@ -905,8 +909,8 @@ local function FilterGearUpgrades(gear, rows, callback, scale)
       unresolved = unresolved + 1
     end
     local range = minScore and ("%.1f ~ %.1f"):format(minScore, maxScore) or "N/A"
-    Auctionator.Utilities.Message(("[Gear] %s Poise: checked=%d, unusable=%d, not upgrade=%d, wrong slot=%d, invalid=%d, unresolved=%d, scores=%s"):format(
-      gear.name, diagnostics.checked, diagnostics.unusable, diagnostics.notUpgrade, diagnostics.wrongSlot, diagnostics.invalid, unresolved, range))
+    Auctionator.Utilities.Message(("[Gear] %s Poise: checked=%d, unusable=%d, not upgrade=%d, wrong slot=%d, below %d%% or unknown=%d, invalid=%d, unresolved=%d, scores=%s"):format(
+      gear.name, diagnostics.checked, diagnostics.unusable, diagnostics.notUpgrade, diagnostics.wrongSlot, minimumUpgrade, diagnostics.belowMinimum, diagnostics.invalid, unresolved, range))
     local results = {}
     for index = 1, #rows do
       if accepted[index] then
