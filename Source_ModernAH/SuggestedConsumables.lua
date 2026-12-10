@@ -464,17 +464,20 @@ for order, gear in ipairs(gearSlots) do
   gearByCategory["Gear" .. gear.name:gsub(" ", "")] = gear
 end
 
-local _, playerClass = UnitClass("player")
-if playerClass == "MAGE" or playerClass == "PRIEST" or playerClass == "WARLOCK" then
-  gearByCategory.GearRanged = {
-    name = "Wands",
-    slots = { INVSLOT_RANGED },
-    filters = { GearFilter(weaponClass, nil, Enum.ItemWeaponSubclass.Wand) },
-    order = gearByCategory.GearRanged.order,
-  }
-end
+local wandGear = {
+  name = "Wands",
+  slots = { INVSLOT_RANGED },
+  filters = { GearFilter(weaponClass, nil, Enum.ItemWeaponSubclass.Wand) },
+  order = gearByCategory.GearRanged.order,
+}
 
 function Auctionator.Shopping.GetGearSuggestion(category)
+  local _, playerClass = UnitClass("player")
+  local target = Auctionator.Shopping.gearTarget
+  local class = target and target.class or playerClass
+  if category == "GearRanged" and (class == "MAGE" or class == "PRIEST" or class == "WARLOCK") then
+    return wandGear
+  end
   return gearByCategory[category]
 end
 
@@ -680,7 +683,11 @@ function Auctionator.Shopping.GetAlternateGearScale()
 end
 
 function Auctionator.Shopping.GenerateGearSuggestions()
-  Auctionator.Shopping.ListManager:UpdateSuggestedLists(NewSuggestions(), true)
+  local suggestions = {}
+  for category in pairs(gearByCategory) do
+    suggestions[category] = {}
+  end
+  Auctionator.Shopping.ListManager:UpdateSuggestedLists(suggestions, true)
 end
 
 function Auctionator.Shopping.GenerateSuggestions(silent)
@@ -749,8 +756,9 @@ local function GetSuggestionItem(itemID, subclass)
   end
 end
 
-local function GetArmorSubclass(level)
-  local _, class = UnitClass("player")
+local function GetArmorSubclass(level, targetClass)
+  local _, playerClass = UnitClass("player")
+  local class = targetClass or playerClass
   local armor = Enum.ItemArmorSubclass
   local subclass = armor.Cloth
   if class == "HUNTER" or class == "SHAMAN" then
@@ -778,14 +786,15 @@ function Auctionator.Shopping.GetSuggestedSearchFilters(category)
     local filters = vendor.classID and { { classID = vendor.classID } } or nil
     return filters, nil, vendor.quality
   end
-  local gear = gearByCategory[category]
+  local gear = Auctionator.Shopping.GetGearSuggestion(category)
   if gear then
-    local level = UnitLevel("player")
+    local target = Auctionator.Shopping.gearTarget
+    local level = target and target.level or UnitLevel("player")
     if gear.filters then
       return gear.filters, level
     end
     local filters = {}
-    local subclass = GetArmorSubclass(level)
+    local subclass = GetArmorSubclass(level, target and target.class)
     for _, inventoryType in ipairs(gear.armorTypes) do
       table.insert(filters, GearFilter(armorClass, inventoryType, subclass))
     end
@@ -823,7 +832,7 @@ function Auctionator.Shopping.GetEquippedGearScores(category, scale)
   return table.concat(scores, "/")
 end
 
-local function FilterGearUpgrades(gear, rows, callback, scale)
+local function FilterGearUpgrades(gear, rows, callback, scale, target)
   local upgrades = Poise and Poise.Upgrades
   if not upgrades or not upgrades.Check then
     Auctionator.Utilities.Message(AUCTIONATOR_L_GEAR_REQUIRES_PAWN_FOREVER)
@@ -838,7 +847,7 @@ local function FilterGearUpgrades(gear, rows, callback, scale)
     eligibleSlots[slot] = true
   end
   local pending, accepted = {}, {}
-  local minimumUpgrade = math.max(1, 61 - UnitLevel("player"))
+  local minimumUpgrade = math.max(1, 61 - (target and target.level or UnitLevel("player")))
   local diagnostics = { checked = 0, unusable = 0, notUpgrade = 0, wrongSlot = 0, belowMinimum = 0, invalid = 0 }
   local minScore, maxScore
   for index, row in ipairs(rows) do
@@ -861,7 +870,17 @@ local function FilterGearUpgrades(gear, rows, callback, scale)
 
       local verdict
       if link then
-        verdict = upgrades:Check(link, scale)
+        if target then
+          local parts = DaylightUI and DaylightUI.Win and DaylightUI.Win.Parts
+          local alts = parts and parts.PawnAlts
+          if alts and alts.CheckTarget then
+            verdict = alts.CheckTarget(link, target.key, target.level)
+          else
+            verdict = false
+          end
+        else
+          verdict = upgrades:Check(link, scale)
+        end
       end
       if verdict ~= nil then
         pending[index] = nil
@@ -1218,7 +1237,7 @@ local function FilterRecipes(recipe, rows, callback)
   if not finished then C_Timer.After(3, Finish) end
 end
 
-function Auctionator.Shopping.FilterSuggestedSearchResults(category, rows, callback, gearScale)
+function Auctionator.Shopping.FilterSuggestedSearchResults(category, rows, callback, gearScale, gearTarget)
   local container = Auctionator.Shopping.GetContainerSuggestion(category)
   if container then
     FilterContainers(category, rows, callback)
@@ -1234,9 +1253,9 @@ function Auctionator.Shopping.FilterSuggestedSearchResults(category, rows, callb
     FilterVendorProfit(vendor, rows, callback)
     return
   end
-  local gear = gearByCategory[category]
+  local gear = Auctionator.Shopping.GetGearSuggestion(category)
   if gear then
-    FilterGearUpgrades(gear, rows, callback, gearScale)
+    FilterGearUpgrades(gear, rows, callback, gearScale, gearTarget)
     return
   end
   local scan = { items = {}, requestedFoodOrDrinks = {} }

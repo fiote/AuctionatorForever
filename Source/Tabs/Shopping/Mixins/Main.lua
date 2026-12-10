@@ -75,6 +75,7 @@ function AuctionatorShoppingTabFrameMixin:DoSearch(terms, options, listName)
       category = options.suggestedCategory,
       listName = options.suggestedListName,
       gearScale = options.gearScale,
+      gearTarget = options.gearTarget,
       isGear = options.gearList ~= nil,
     }
   end
@@ -116,11 +117,14 @@ function AuctionatorShoppingTabFrameMixin:SearchShoppingList(list)
     }) or ""
     self:DoSearch({ term }, {
       itemClassFilters = filters,
-      usableOnly = gear ~= nil,
+      usableOnly = gear ~= nil and not Auctionator.Shopping.gearTarget,
       suggestedCategory = category,
-      suggestedListName = list:GetName(),
+      suggestedListName = gear and Auctionator.Shopping.gearTarget
+        and (list:GetName() .. " (" .. Auctionator.Shopping.gearTarget.key .. ", level " .. Auctionator.Shopping.gearTarget.level .. ")")
+        or list:GetName(),
       gearList = gear and list or nil,
       gearScale = gearScale or nil,
+      gearTarget = gear and Auctionator.Shopping.gearTarget or nil,
     })
   else
     self:DoSearch(list:GetAllItems(), nil, list:GetName())
@@ -146,6 +150,7 @@ function AuctionatorShoppingTabFrameMixin:GenerateSuggestionsClicked(useAlternat
     return
   end
   self.useAlternateGearScale = useAlternate
+  Auctionator.Shopping.gearTarget = nil
   if useAlternate then
     Auctionator.Shopping.GenerateGearSuggestions()
   else
@@ -154,6 +159,98 @@ function AuctionatorShoppingTabFrameMixin:GenerateSuggestionsClicked(useAlternat
   if self.activeGearList then
     self:SearchShoppingList(self.activeGearList)
   end
+end
+
+function AuctionatorShoppingTabFrameMixin:ShowGearAltDialog()
+  local parts = DaylightUI and DaylightUI.Win and DaylightUI.Win.Parts
+  local alts = parts and parts.PawnAlts
+  if not alts or not alts.ListTargets or not alts.CheckTarget then
+    Auctionator.Utilities.Message("DaylightUI alt equipment data is not available.")
+    return
+  end
+  local targets = alts.ListTargets()
+  table.sort(targets, function(a, b) return a.key < b.key end)
+  if #targets == 0 then
+    Auctionator.Utilities.Message("No alts with saved equipment and Poise settings were found.")
+    return
+  end
+
+  if not self.gearAltDialog then
+    local dialog = CreateFrame("Frame", "AuctionatorGearAltDialog", UIParent)
+    Auctionator.RegisterFontRoot(dialog)
+    dialog:SetToplevel(true)
+    dialog:SetFrameStrata("DIALOG")
+    dialog:EnableMouse(true)
+    dialog:SetSize(360, 180)
+    dialog:SetPoint("CENTER")
+    table.insert(UISpecialFrames, "AuctionatorGearAltDialog")
+    dialog.NineSlice = CreateFrame("Frame", nil, dialog, "NineSlicePanelTemplate")
+    NineSliceUtil.ApplyLayoutByName(dialog.NineSlice, "Dialog", dialog.NineSlice:GetFrameLayoutTextureKit())
+    local bg = dialog:CreateTexture(nil, "BACKGROUND", nil, -1)
+    bg:SetColorTexture(0, 0, 0, 0.8)
+    bg:SetPoint("TOPLEFT", 11, -11)
+    bg:SetPoint("BOTTOMRIGHT", -11, 11)
+    local title = dialog:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOP", 0, -20)
+    title:SetText("Generate gear for an alt")
+    dialog.select = CreateFrame("Button", nil, dialog, "UIPanelButtonTemplate")
+    dialog.select:SetSize(240, 24)
+    dialog.select:SetPoint("TOP", 0, -48)
+    dialog.select:SetScript("OnClick", function(button)
+      MenuUtil.CreateContextMenu(button, function(_, menu)
+        for _, target in ipairs(dialog.targets) do
+          local selected = target
+          menu:CreateButton(selected.key, function()
+            dialog.target = selected
+            dialog.select:SetText(selected.key)
+            dialog.level:SetNumber(selected.level)
+          end)
+        end
+      end)
+    end)
+    local label = dialog:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    label:SetPoint("TOPLEFT", 70, -86)
+    label:SetText("Level:")
+    dialog.level = CreateFrame("EditBox", nil, dialog, "InputBoxTemplate")
+    dialog.level:SetSize(70, 24)
+    dialog.level:SetPoint("LEFT", label, "RIGHT", 14, 0)
+    dialog.level:SetAutoFocus(false)
+    dialog.level:SetNumeric(true)
+    dialog.level:SetMaxLetters(2)
+    local generate = CreateFrame("Button", nil, dialog, "UIPanelButtonTemplate")
+    generate:SetSize(100, 24)
+    generate:SetPoint("BOTTOMRIGHT", dialog, "BOTTOM", -5, 18)
+    generate:SetText("Generate")
+    generate:SetScript("OnClick", function()
+      local level = tonumber(dialog.level:GetText())
+      if not dialog.target or not level or level < 1 or level > 60 then
+        Auctionator.Utilities.Message("Choose an alt and a level between 1 and 60.")
+        return
+      end
+      Auctionator.Shopping.gearTarget = { key = dialog.target.key, class = dialog.target.class, level = level }
+      self.useAlternateGearScale = false
+      Auctionator.Shopping.GenerateGearSuggestions()
+      Auctionator.Utilities.Message(("Gear target: %s (level %d)."):format(dialog.target.key, level))
+      if self.activeGearList then
+        self:SearchShoppingList(self.activeGearList)
+      end
+      dialog:Hide()
+    end)
+    local cancel = CreateFrame("Button", nil, dialog, "UIPanelButtonTemplate")
+    cancel:SetSize(100, 24)
+    cancel:SetPoint("BOTTOMLEFT", dialog, "BOTTOM", 5, 18)
+    cancel:SetText(CANCEL)
+    cancel:SetScript("OnClick", function() dialog:Hide() end)
+    self.gearAltDialog = dialog
+    table.insert(self.dialogs, dialog)
+  end
+  self:CloseAnyDialogs()
+  local dialog = self.gearAltDialog
+  dialog.targets = targets
+  dialog.target = targets[1]
+  dialog.select:SetText(targets[1].key)
+  dialog.level:SetNumber(targets[1].level)
+  dialog:Show()
 end
 
 function AuctionatorShoppingTabFrameMixin:GetAutoBuyList()
@@ -410,6 +507,7 @@ function AuctionatorShoppingTabFrameMixin:OnLoad()
   local showSuggestions = Auctionator.Shopping.GenerateSuggestions ~= nil
   self.GenerateSuggestions:SetShown(showSuggestions)
   self.GenerateSuggestionsAlt:SetShown(showSuggestions)
+  self.GenerateSuggestionsCharacter:SetShown(showSuggestions)
   if showSuggestions then
     self:UpdateSuggestionButtons()
     if Poise and Poise.On then
@@ -550,12 +648,12 @@ function AuctionatorShoppingTabFrameMixin:SetupSearchProvider()
           end
           Auctionator.Utilities.Message(("%s results before upgrade filtering: %d rows, %d with item and quantity."):format(
             suggestedSearch.listName, #results, count))
-          local equippedScores = Auctionator.Shopping.GetEquippedGearScores(suggestedSearch.category, suggestedSearch.gearScale)
+          local equippedScores = suggestedSearch.gearTarget and "N/A" or Auctionator.Shopping.GetEquippedGearScores(suggestedSearch.category, suggestedSearch.gearScale)
           Auctionator.Utilities.Message(Auctionator.Locales.Apply(
             "GEAR_SEARCH_FILTERING", suggestedSearch.listName, count, equippedScores))
         end
         Auctionator.Shopping.FilterSuggestedSearchResults(
-          suggestedSearch.category, results, suggestedSearch.finish, suggestedSearch.gearScale)
+          suggestedSearch.category, results, suggestedSearch.finish, suggestedSearch.gearScale, suggestedSearch.gearTarget)
       end
     end,
     function(current, total, partialResults)
