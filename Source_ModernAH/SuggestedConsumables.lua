@@ -330,6 +330,33 @@ local defaultSuggestedStats = {
   },
 }
 
+local function RememberSuggestedStat(item)
+  local state = Auctionator.SavedState
+  local category = item and item.category
+  local stat = item and item.stat
+  if not state or not defaultSuggestedStats[category] or type(stat) ~= "string" or stat == "" then
+    return
+  end
+  state.DiscoveredSuggestionStats = state.DiscoveredSuggestionStats or {}
+  local discovered = state.DiscoveredSuggestionStats
+  discovered[category] = discovered[category] or {}
+  discovered[category][stat] = true
+end
+
+local seededSuggestedStats = false
+local function RememberSavedSuggestedStats()
+  local state = Auctionator.SavedState
+  if seededSuggestedStats or not state then
+    return
+  end
+  seededSuggestedStats = true
+  for _, items in pairs(state.SuggestedConsumablesByRealm or {}) do
+    for _, item in ipairs(items) do
+      RememberSuggestedStat(item)
+    end
+  end
+end
+
 function Auctionator.Shopping.IsSuggestedStatEnabled(category, stat)
   local filters = AUCTIONATOR_SUGGESTION_FILTERS
   local categoryFilters = filters and filters[category:lower()]
@@ -337,6 +364,7 @@ function Auctionator.Shopping.IsSuggestedStatEnabled(category, stat)
 end
 
 function Auctionator.Shopping.GetSuggestedStats(category)
+  RememberSavedSuggestedStats()
   local stats = {}
   for _, stat in ipairs(defaultSuggestedStats[category]) do
     stats[stat] = true
@@ -345,9 +373,15 @@ function Auctionator.Shopping.GetSuggestedStats(category)
   for stat in pairs(filters and filters[category:lower()] or {}) do
     stats[stat] = true
   end
+  local state = Auctionator.SavedState
+  local discovered = state and state.DiscoveredSuggestionStats
+  for stat in pairs(discovered and discovered[category] or {}) do
+    stats[stat] = true
+  end
   for _, item in ipairs(currentScan and currentScan.items or GetSavedSuggestionItems() or {}) do
     if item.category == category and item.stat then
       stats[item.stat] = true
+      RememberSuggestedStat(item)
     end
   end
 
@@ -365,6 +399,7 @@ end
 
 local function GetSuggestedPotionOrElixirDetails(scan, item)
   if item.stat and (item.damageSchoolParsed or (item.stat ~= "Damage" and item.stat ~= "Spell Power")) then
+    RememberSuggestedStat(item)
     return item.stat, item.value
   end
 
@@ -383,6 +418,7 @@ local function GetSuggestedPotionOrElixirDetails(scan, item)
     item.stat, item.value = stat, value
     item.damageSchoolParsed = true
     item.category = category or item.category
+    RememberSuggestedStat(item)
     return stat, value
   end
 
@@ -390,6 +426,7 @@ local function GetSuggestedPotionOrElixirDetails(scan, item)
     scan.requestedElixirs[itemID] = true
     if spellID then
       Spell:CreateFromSpellID(spellID):ContinueOnSpellLoad(function()
+        GetSuggestedPotionOrElixirDetails(scan, item)
         QueueRefresh(scan)
       end)
     else
@@ -397,9 +434,11 @@ local function GetSuggestedPotionOrElixirDetails(scan, item)
         local _, _, pendingSpellID = Auctionator.Shopping.GetPotionOrElixirStat(itemID)
         if pendingSpellID then
           Spell:CreateFromSpellID(pendingSpellID):ContinueOnSpellLoad(function()
+            GetSuggestedPotionOrElixirDetails(scan, item)
             QueueRefresh(scan)
           end)
         else
+          GetSuggestedPotionOrElixirDetails(scan, item)
           QueueRefresh(scan)
         end
       end)
@@ -620,6 +659,7 @@ local function BuildSuggestions(scan, level)
             item.value = value
             if category == "Foods" then
               item.stat = stat or ""
+              RememberSuggestedStat(item)
             end
           elseif not scan.requestedFoodOrDrinks[itemID] then
             scan.requestedFoodOrDrinks[itemID] = true
@@ -1311,6 +1351,7 @@ function Auctionator.Shopping.FilterSuggestedSearchResults(category, rows, callb
               candidate.damageSchoolParsed = true
               candidate.category = effectCategory or candidate.category
             end
+            RememberSuggestedStat(candidate)
             if candidate.category == category then
               candidates[itemID] = candidate
               table.insert(scan.items, candidate)
@@ -1343,6 +1384,10 @@ function Auctionator.Shopping.FilterSuggestedSearchResults(category, rows, callb
 end
 
 local function ScanCompleted(event, rows)
+  RememberSavedSuggestedStats()
+  for _, item in ipairs(currentScan and currentScan.items or GetSavedSuggestionItems() or {}) do
+    RememberSuggestedStat(item)
+  end
   local scan = { items = {}, requestedElixirs = {}, requestedFoodOrDrinks = {} }
   currentScan = scan
   local state = Auctionator.SavedState
@@ -1370,6 +1415,10 @@ local function ScanCompleted(event, rows)
             local item = GetSuggestionItem(itemID, subclass)
             if item then
               table.insert(scan.items, item)
+              RememberSuggestedStat(item)
+              if subclass == potion or subclass == elixir then
+                GetSuggestedPotionOrElixirDetails(scan, item)
+              end
               QueueRefresh(scan)
             end
           end
