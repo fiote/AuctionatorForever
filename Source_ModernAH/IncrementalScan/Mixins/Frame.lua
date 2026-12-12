@@ -184,6 +184,7 @@ function AuctionatorIncrementalScanFrameMixin:NextStep()
       end
 
       if doingFullScan then
+        self.state.TimeOfLastCompletedScan = time()
         Auctionator.Utilities.Message(AUCTIONATOR_L_FINISHED_PROCESSING:format(count))
         Auctionator.EventBus:Fire(self, Auctionator.IncrementalScan.Events.ScanComplete, rawScan)
       end

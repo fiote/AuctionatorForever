@@ -92,10 +92,18 @@ local function InitializeSearchCategories()
   setupSearchCategories = true
 end
 
-local function ShowDefaultTab()
-  local tabs = AuctionatorAHTabsContainer.Tabs
+local function IsLastScanOlderThanTwoHours()
+  local state = Auctionator.SavedState or {}
+  if state.TimeOfLastCompletedScan == nil then
+    state.TimeOfLastCompletedScan = math.max(state.TimeOfLastBrowseScan or 0, state.TimeOfLastReplicateScan or 0)
+  end
+  return time() - state.TimeOfLastCompletedScan > 2 * 60 * 60
+end
 
-  local chosenTab = tabs[Auctionator.Config.Get(Auctionator.Config.Options.DEFAULT_TAB)]
+local function ShowDefaultTab(showScanTab)
+  local tabs = AuctionatorAHTabsContainer.Tabs
+  local chosenTab = showScanTab and _G.AuctionatorTabs_Auctionator
+    or tabs[Auctionator.Config.Get(Auctionator.Config.Options.DEFAULT_TAB)]
 
   if chosenTab then
     chosenTab:Click()
@@ -110,6 +118,9 @@ function AuctionatorAHFrameMixin:OnLoad()
 end
 
 function AuctionatorAHFrameMixin:OnShow()
+  if self.pendingScanTabOverride == nil then
+    self.pendingScanTabOverride = IsLastScanOlderThanTwoHours()
+  end
   InitializeIncrementalScanFrame()
   InitializeFullScanFrame()
   InitializeSearchCategories()
@@ -135,9 +146,13 @@ function AuctionatorAHFrameMixin:OnShow()
     Auctionator.Shopping.GenerateSuggestions(true)
   end
 
-  ShowDefaultTab()
+  local showScanTab = self.pendingScanTabOverride
+  self.pendingScanTabOverride = nil
+  ShowDefaultTab(showScanTab)
 
-  C_Timer.After(0, ShowDefaultTab)
+  C_Timer.After(0, function()
+    ShowDefaultTab(showScanTab)
+  end)
 end
 
 function AuctionatorAHFrameMixin:OnEvent(eventName, ...)
@@ -145,6 +160,7 @@ function AuctionatorAHFrameMixin:OnEvent(eventName, ...)
   if eventName == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" and paneType == Enum.PlayerInteractionType.Auctioneer then
     self:Show()
   elseif eventName == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" and paneType == Enum.PlayerInteractionType.Auctioneer then
+    self.pendingScanTabOverride = nil
     self:Hide()
   end
 end
