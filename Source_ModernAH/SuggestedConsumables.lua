@@ -621,6 +621,7 @@ end
 
 local function BuildSuggestions(scan, level)
   local suggestions, seen = NewSuggestions(true), {}
+  local bestFoods = {}
   local firstAidRank = math.max(GetSkillRank(firstAidSkillLine), GetSkillRank(foreverFirstAidSkillLine))
   local potionResources = { Health = true }
   local maxMana = UnitPowerMax("player", Enum.PowerType.Mana)
@@ -647,18 +648,20 @@ local function BuildSuggestions(scan, level)
         category = item.stat and item.category or nil
       end
       if (category == "Drinks" and item.value == nil)
-          or (category == "Foods" and (item.value == nil or item.stat == nil)) then
+          or (category == "Foods" and (item.value == nil or item.stat == nil
+            or (item.stat ~= "" and item.statValue == nil))) then
         local itemID = item.itemID
         if not itemID then
           local name = Auctionator.Search.SplitAdvancedSearch(item.term).searchString
           itemID = C_Item.GetItemInfoInstant(name)
         end
         if itemID then
-          local _, value, stat = FoodOrDrink(itemID)
+          local _, value, stat, statValue = FoodOrDrink(itemID)
           if value ~= nil then
             item.value = value
             if category == "Foods" then
               item.stat = stat or ""
+              item.statValue = statValue
               RememberSuggestedStat(item)
             end
           elseif not scan.requestedFoodOrDrinks[itemID] then
@@ -667,6 +670,16 @@ local function BuildSuggestions(scan, level)
               QueueRefresh(scan)
             end)
           end
+        end
+      end
+      if category == "Foods" and item.stat ~= nil and Auctionator.Shopping.IsSuggestedStatEnabled(category, item.stat) then
+        local best = bestFoods[item.stat]
+        local statValue = item.statValue or 0
+        local healing = item.value or 0
+        if not best or statValue > (best.statValue or 0)
+            or (statValue == (best.statValue or 0) and healing > (best.value or 0))
+            or (statValue == (best.statValue or 0) and healing == (best.value or 0) and item.term < best.term) then
+          bestFoods[item.stat] = item
         end
       end
       local meetsRecoveryRequirement = (category ~= "Drinks" or (minimumDrinkValue and (item.value or 0) > minimumDrinkValue))
@@ -688,6 +701,19 @@ local function BuildSuggestions(scan, level)
           table.insert(suggestions[category], item.term)
         end
       end
+    end
+  end
+
+  for _, item in pairs(bestFoods) do
+    if not seen.Foods then
+      seen.Foods = {}
+    end
+    if not suggestions.Foods then
+      suggestions.Foods = {}
+    end
+    if not seen.Foods[item.term] then
+      seen.Foods[item.term] = true
+      table.insert(suggestions.Foods, item.term)
     end
   end
 
