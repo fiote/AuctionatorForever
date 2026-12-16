@@ -46,7 +46,8 @@ function AuctionatorShoppingPriceCellTemplateMixin:Populate(rowData, index)
     local itemID = rowData.itemKey and rowData.itemKey.itemID
     local vendorPrice = not self.isValueColumn and getVendorPrice and itemID and getVendorPrice(itemID)
     if vendorPrice and vendorPrice > 0 then
-      local color = amount >= vendorPrice * 1.5 and "ffc060ff"
+      local color = amount < vendorPrice and "ff40ff40"
+        or amount >= vendorPrice * 1.5 and "ffc060ff"
         or amount >= vendorPrice * 1.25 and "ffff4040"
         or "ffff8c00"
       text = "|c" .. color .. text .. "|r"
