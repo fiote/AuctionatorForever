@@ -1,0 +1,16 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+  <Frame name="AuctionatorConfigUpgradeFrameTemplate" mixin="AuctionatorConfigUpgradeFrameMixin" virtual="true">
+    <Scripts>
+      <OnLoad method="OnLoad"/>
+      <OnShow method="OnShow"/>
+    </Scripts>
+    <Frames>
+      <Frame inherits="AuctionatorConfigurationTitleFrame" parentKey="TitleArea">
+        <Size y="42"/>
+        <KeyValues>
+          <KeyValue key="titleText" value="AUCTIONATOR_L_CONFIG_UPGRADE_CATEGORY" type="global"/>
+        </KeyValues>
+      </Frame>
+    </Frames>
+  </Frame>
+</Ui>

@@ -898,6 +898,16 @@ function Auctionator.Shopping.GetEquippedGearScores(category, scale)
   return table.concat(scores, "/")
 end
 
+function Auctionator.Shopping.GetMinimumGearUpgrade()
+  local value = AUCTIONATOR_UPGRADE_CONFIG and tonumber(AUCTIONATOR_UPGRADE_CONFIG.minimumUpgrade)
+  return math.max(0, math.min(100, value or 0))
+end
+
+function Auctionator.Shopping.SetMinimumGearUpgrade(value)
+  AUCTIONATOR_UPGRADE_CONFIG = AUCTIONATOR_UPGRADE_CONFIG or {}
+  AUCTIONATOR_UPGRADE_CONFIG.minimumUpgrade = math.floor(math.max(0, math.min(100, tonumber(value) or 0)) + 0.5)
+end
+
 local function FilterGearUpgrades(gear, rows, callback, scale, target)
   local upgrades = Poise and Poise.Upgrades
   if not upgrades or not upgrades.Check then
@@ -913,7 +923,7 @@ local function FilterGearUpgrades(gear, rows, callback, scale, target)
     eligibleSlots[slot] = true
   end
   local pending, accepted = {}, {}
-  local minimumUpgrade = math.max(1, 61 - (target and target.level or UnitLevel("player")))
+  local minimumUpgrade = Auctionator.Shopping.GetMinimumGearUpgrade()
   local diagnostics = { checked = 0, unusable = 0, notUpgrade = 0, wrongSlot = 0, belowMinimum = 0, invalid = 0 }
   local minScore, maxScore
   for index, row in ipairs(rows) do
@@ -951,6 +961,10 @@ local function FilterGearUpgrades(gear, rows, callback, scale, target)
       if verdict ~= nil then
         pending[index] = nil
         diagnostics.checked = diagnostics.checked + 1
+        local meetsMinimum = type(verdict) == "table" and (
+          (type(verdict.gain) == "number" and verdict.gain >= minimumUpgrade)
+          or (type(verdict.gain) ~= "number" and (minimumUpgrade == 0 or verdict.empty))
+        )
         if type(verdict) ~= "table" then
           diagnostics.invalid = diagnostics.invalid + 1
         else
@@ -965,12 +979,12 @@ local function FilterGearUpgrades(gear, rows, callback, scale, target)
             diagnostics.notUpgrade = diagnostics.notUpgrade + 1
           elseif not eligibleSlots[verdict.slot] then
             diagnostics.wrongSlot = diagnostics.wrongSlot + 1
-          elseif type(verdict.gain) ~= "number" or verdict.gain < minimumUpgrade then
+          elseif not meetsMinimum then
             diagnostics.belowMinimum = diagnostics.belowMinimum + 1
           end
         end
         if type(verdict) == "table" and verdict.usable and verdict.upgrade and eligibleSlots[verdict.slot]
-            and type(verdict.gain) == "number" and verdict.gain >= minimumUpgrade then
+            and meetsMinimum then
           row.itemLink = link
           row.gearUpgradePercent = verdict.gain or false
           row.gearScore = (verdict.byHand and verdict.byHand[verdict.slot]) or verdict.score

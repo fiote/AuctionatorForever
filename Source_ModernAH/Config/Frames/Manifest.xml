@@ -3,6 +3,7 @@
   <Include file="Tooltips.xml"/>
   <Include file="ShoppingAlt.xml"/>
   <Include file="Suggestions.xml"/>
+  <Include file="Upgrade.xml"/>
   <Include file="SellingAllItems.xml"/>
   <Include file="Selling.xml"/>
   <Include file="SellingShortcuts.xml"/>
