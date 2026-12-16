@@ -187,6 +187,8 @@ function AuctionatorIncrementalScanFrameMixin:NextStep()
         self.state.TimeOfLastCompletedScan = time()
         Auctionator.Utilities.Message(AUCTIONATOR_L_FINISHED_PROCESSING:format(count))
         Auctionator.EventBus:Fire(self, Auctionator.IncrementalScan.Events.ScanComplete, rawScan)
+        FlashClientIcon()
+        PlaySoundFile(567286)
       end
       Auctionator.EventBus:Fire(self, Auctionator.IncrementalScan.Events.PricesProcessed)
     end
